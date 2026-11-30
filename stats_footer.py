@@ -1,6 +1,8 @@
 """Footer thong ke tang/giam gan vao reply, va chuyen nguoc lai thanh tag khi doc history."""
 import re
 
+import config
+
 MOOD_EMOJI = {
     "joy": "😊", "warmth": "🫶", "excitement": "✨", "sadness": "😢", "anger": "😠",
     "anxiety": "😟", "surprise": "😮", "fatigue": "😴", "curiosity": "🤔",
@@ -15,27 +17,46 @@ FOOTER_RE = re.compile(r"^-# (?P<body>[^\n]*)$", re.MULTILINE)
 _ITEM_RE = re.compile(r"^(?P<emoji>\S+)\s+(?P<name>.+?)\s+(?P<val>[+-]?\d+(?:\.\d+)?)$")
 
 
+# Footer hiển thị theo đơn vị tag (vd joy+8), còn _stats lưu intensity (0.08).
+_MOOD_UNIT = float(config.EMO_UNIT)
+_REL_UNIT = float(config.REL_UNIT)
+_TINY = 0.005          # intensity nhỏ hơn nửa đơn vị tag -> bỏ
+_TINY_UNIT = 0.5       # nửa đơn vị tag
+
+
 def _fmt(value):
     return f"{value:+g}"
+
+
+def _units(value, unit):
+    return round(float(value) / unit, 2) if unit else float(value)
 
 
 def build(stats):
     if not stats:
         return ""
     parts = []
-    if stats.get("bond"):
-        parts.append(f"❤️ Bond {_fmt(stats['bond'])}")
+    bond = stats.get("bond")
+    if bond is not None and abs(float(bond)) >= _TINY:
+        parts.append(f"❤️ Bond {_fmt(round(float(bond), 2))}")
     shocked = (stats.get("shocked") or "").strip()
     for key, val in (stats.get("mood") or {}).items():
         if key == "surprise" and shocked:
             continue
-        if val:
-            parts.append(f"{MOOD_EMOJI.get(key, '•')} {key.capitalize()} {_fmt(val)}")
+        if val is None:
+            continue
+        units = _units(val, _MOOD_UNIT)
+        if abs(units) >= _TINY_UNIT:
+            parts.append(f"{MOOD_EMOJI.get(key, '•')} {key.capitalize()} {_fmt(units)}")
     for key, val in (stats.get("rel") or {}).items():
-        if val:
-            parts.append(f"{REL_EMOJI.get(key, '•')} {key.capitalize()} {_fmt(val)}")
-    if stats.get("arousal"):
-        parts.append(f"🥵 Arousal {_fmt(stats['arousal'])}")
+        if val is None:
+            continue
+        units = _units(val, _REL_UNIT)
+        if abs(units) >= _TINY_UNIT:
+            parts.append(f"{REL_EMOJI.get(key, '•')} {key.capitalize()} {_fmt(units)}")
+    arousal = stats.get("arousal")
+    if arousal is not None and abs(float(arousal)) >= _TINY:
+        parts.append(f"🥵 Arousal {_fmt(round(float(arousal), 2))}")
     if stats.get("lust"):
         parts.append(f"🔥 Lust lv. {int(stats['lust']):+d}")
     if shocked:
@@ -61,15 +82,17 @@ def _parse_body(body):
         name = match.group("name").strip().lower()
         value = float(match.group("val"))
         if name == "bond":
-            bond = value
+            bond = value if abs(value) >= _TINY else 0.0
         elif name == "arousal":
-            arousal = value
+            arousal = value if abs(value) >= _TINY else 0.0
         elif name.startswith("lust"):
             lust = int(value)
         elif name in MOOD_EMOJI:
-            mood[name] = value
+            if abs(value) >= _TINY_UNIT:
+                mood[name] = value
         elif name in REL_EMOJI:
-            rel[name] = value
+            if abs(value) >= _TINY_UNIT:
+                rel[name] = value
         else:
             return None
     tags = ""

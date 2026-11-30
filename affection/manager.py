@@ -28,6 +28,7 @@ import re
 import time
 
 from client import db
+from gifts import CUSTOM_GIFT_ACTIVE, clamp_custom_bond
 from config import (
     AFFECTION_AROUSED_BOND_THRESHOLD,
     LUST_MAX_LEVEL,

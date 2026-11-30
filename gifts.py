@@ -11,6 +11,7 @@ from client import db
 COOLDOWN_SECONDS = 30 * 60
 CUSTOM_DAILY_LIMIT = 2
 CUSTOM_MAX_LEN = 100
+CUSTOM_GIFT_ACTIVE = contextvars.ContextVar("custom_gift_active", default=False)
 
 
 @dataclass(frozen=True)

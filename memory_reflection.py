@@ -1,94 +1,168 @@
 import asyncio
 
+import config
+from affection import affection
 from client import client_ai, db
 from logger import logger
 from model import split_reasoning
-from personalization import project_personalization_guide, validate_personalization_guide
+from personalization import (
+    personalization_format_retry_prompt,
+    project_personalization_guide,
+    validate_personalization_output,
+)
 from prompts import get_memory_reflection_system_prompt
-import config
 
 
 def _render_transcript_for_reflection(messages: list) -> str:
     lines = []
-    for m in messages:
-        role = m.get("role")
+    for message in messages:
+        role = message.get("role")
         if role not in ("user", "assistant"):
             continue
-        content = m.get("content")
+        content = message.get("content")
         if isinstance(content, list):
-            text_bits = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
-            content_str = " ".join(t for t in text_bits if t).strip()
-            if any(isinstance(c, dict) and c.get("type") == "image_url" for c in content):
-                content_str = (content_str + " [kèm ảnh]").strip()
+            text_bits = [
+                item.get("text", "")
+                for item in content
+                if isinstance(item, dict) and item.get("type") == "text"
+            ]
+            content = " ".join(text for text in text_bits if text).strip()
+            if any(
+                isinstance(item, dict) and item.get("type") == "image_url"
+                for item in message.get("content", [])
+            ):
+                content = (content + " [kèm ảnh]").strip()
         else:
-            content_str = (content or "").strip()
+            content = (content or "").strip()
 
-        if not content_str:
-            continue
-        lines.append(content_str if role == "user" else f"Hoshino: {content_str}")
+        if content:
+            lines.append(content if role == "user" else f"Hoshino: {content}")
 
     return "\n".join(lines).strip()
 
 
+async def _apply_personalization_output(
+    content: str,
+    author,
+    allow_h_preference: bool,
+    mood_already_applied: bool,
+    is_dm: bool,
+    turn_id,
+) -> bool:
+    validated = validate_personalization_output(
+        content,
+        allow_h_preference=allow_h_preference,
+    )
+    if validated is None:
+        return False
+
+    updated_guide, mood_tag = validated
+    if mood_tag and not mood_already_applied:
+        affection.parse_and_apply_mood_tag(
+            mood_tag,
+            user_id=author.id,
+            scope={"is_dm": is_dm},
+            turn_id=turn_id,
+        )
+        logger.info("Reflection applied hidden mood tag for author_id=%s", author.id)
+
+    if updated_guide is not None:
+        await db.set_personalization(author.id, updated_guide)
+        logger.info("Reflection updated personalization for author_id=%s", author.id)
+    elif not mood_tag or mood_already_applied:
+        logger.debug("Reflection found no personalization or mood update for author_id=%s", author.id)
+
+    return True
 
 
-async def reflect_and_update_memory(channel_id: int, author, messages_with_reply: list, allow_h_preference: bool = False):
+async def reflect_and_update_memory(
+    channel_id: int,
+    author,
+    messages_with_reply: list,
+    allow_h_preference: bool = False,
+    mood_already_applied: bool = False,
+    is_dm: bool = False,
+    turn_id=None,
+):
     try:
-        logger.info("Reflection bắt đầu cho author_id=%s channel_id=%s", author.id, channel_id)
         transcript = _render_transcript_for_reflection(messages_with_reply)
         if not transcript:
             return
 
         global_rows = await db.get_global_history(author.id, limit=config.GLOBAL_HISTORY_LIMIT)
         global_transcript = _render_transcript_for_reflection(global_rows)
-
         current_memory = project_personalization_guide(
             await db.get_personalization(author.id),
             allow_h_preference=allow_h_preference,
         )
         user_content = (
-            f"[Hướng dẫn cá nhân hóa hiện có về {author.display_name}]:\n{current_memory or '(chưa có gì)'}\n\n"
-            f"[Lịch sử trò chuyện dài hạn (gộp mọi kênh/DM)]:\n{global_transcript or '(chưa có)'}\n\n"
-            f"[Đoạn hội thoại gần đây]:\n{transcript}"
+            f"[Hướng dẫn cá nhân hóa hiện có về {author.display_name}]:\n"
+            f"{current_memory or '(chưa có gì)'}\n\n"
+            f"[Lịch sử trò chuyện dài hạn (gộp mọi kênh/DM)]:\n"
+            f"{global_transcript or '(chưa có)'}\n\n"
+            f"[Đoạn hội thoại gần đây]:\n{transcript}\n\n"
+            "[Mood của lượt trả lời chính đã được cập nhật: "
+            f"{'có' if mood_already_applied else 'không'}]"
         )
+        messages = [
+            {
+                "role": "system",
+                "content": get_memory_reflection_system_prompt(allow_h_preference),
+            },
+            {"role": "user", "content": user_content},
+        ]
 
-        logger.info(
-            "Reflection gọi model cho author_id=%s (timeout=%ss, max_tokens=%s)",
-            author.id, config.REFLECTION_TIMEOUT_SECONDS, config.REFLECTION_MAX_TOKENS,
-        )
-        resp = await asyncio.wait_for(
-            client_ai.chat.completions.create(
-                model=config.REFLECTION_MODEL_NAME,
-                messages=[
+        for attempt in range(2):
+            logger.info(
+                "Reflection calling model for author_id=%s (timeout=%ss, max_tokens=%s)",
+                author.id,
+                config.REFLECTION_TIMEOUT_SECONDS,
+                config.REFLECTION_MAX_TOKENS,
+            )
+            response = await asyncio.wait_for(
+                client_ai.chat.completions.create(
+                    model=config.REFLECTION_MODEL_NAME,
+                    messages=messages,
+                    temperature=0.5,
+                    max_tokens=config.REFLECTION_MAX_TOKENS,
+                ),
+                timeout=config.REFLECTION_TIMEOUT_SECONDS,
+            )
+            clean_content, _ = split_reasoning(response.choices[0].message.content)
+            clean_content = clean_content.strip()
+
+            if await _apply_personalization_output(
+                clean_content,
+                author,
+                allow_h_preference,
+                mood_already_applied,
+                is_dm,
+                turn_id,
+            ):
+                return
+
+            if attempt == 0:
+                logger.warning(
+                    "Reflection output had invalid format; retrying for author_id=%s",
+                    author.id,
+                )
+                messages.extend([
+                    {"role": "assistant", "content": clean_content},
                     {
-                        "role": "system",
-                        "content": get_memory_reflection_system_prompt(allow_h_preference),
+                        "role": "user",
+                        "content": personalization_format_retry_prompt(allow_h_preference),
                     },
-                    {"role": "user", "content": user_content},
-                ],
-                temperature=0.5,
-                max_tokens=config.REFLECTION_MAX_TOKENS,
-            ),
-            timeout=config.REFLECTION_TIMEOUT_SECONDS,
-        )
-        logger.info("Reflection nhận response cho author_id=%s", author.id)
-        choice = resp.choices[0].message
-        clean_content, _ = split_reasoning(choice.content)
-        clean_content = clean_content.strip()
+                ])
+                continue
 
-        if not clean_content or clean_content == "-":
-            logger.debug("Reflection: không có gì mới cần lưu cho author_id=%s", author.id)
-            return
-
-        updated_memory = validate_personalization_guide(
-            clean_content,
-            allow_h_preference=allow_h_preference,
-        )
-        if updated_memory is None:
-            logger.warning("Reflection: bỏ qua personalization không hợp lệ cho author_id=%s:\n%s", author.id, clean_content)
-            return
-
-        await db.set_personalization(author.id, updated_memory)
-        logger.info("Reflection: đã áp dụng personalization cho author_id=%s:\n%s", author.id, clean_content)
+            logger.warning(
+                "Ignoring invalid personalization output after retry for author_id=%s:\n%s",
+                author.id,
+                clean_content,
+            )
     except Exception:
-        logger.exception("Reflection memory lỗi cho author_id=%s channel_id=%s", author.id, channel_id)
+        logger.exception(
+            "Reflection memory failed for author_id=%s channel_id=%s",
+            author.id,
+            channel_id,
+        )

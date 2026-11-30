@@ -20,7 +20,8 @@ venv.bak/
 *.sqlite
 *.sqlite3
 *.log
-/tests/
+/tests/*
+!/tests/test_personalization.py
 
 # Models, Checkpoints & Large Data
 *.bin

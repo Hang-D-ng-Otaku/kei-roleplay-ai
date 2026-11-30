@@ -5,6 +5,7 @@ import discord
 
 import config
 import endpoint_profiles
+import gifts
 from attachments import process_attachments
 from client import bot, db
 from commands import handle_command
@@ -50,6 +51,7 @@ async def _run_request(channel, request, state):
     request_author = request["author"]
     message = request["message"]
     user_text = request["user_text"]
+    mood_already_applied = False
     state["started"] = False
 
     def mark_started():
@@ -60,23 +62,27 @@ async def _run_request(channel, request, state):
             try:
                 nsfw = request["nsfw"]
                 model_info = request.get("model_info") or await get_model_for_user(request_author.id)
-                reply, used_messages = await call_model(
-                    channel, user_text, request_author,
-                    image_parts=request["image_parts"],
-                    audio_parts=request["audio_parts"],
-                    video_parts=request["video_parts"],
-                    message_id=message.id,
-                    stream_reply=True, nsfw=nsfw,
-                    reply_message=message, on_first_send=mark_started,
-                    affection_context=request["affection_context"],
-                    reply_context=request["reply_context"],
-                    model_name=model_info.get("id"),
-                    allow_images=model_info.get("multimodal", model_info.get("image", True)),
-                    allow_audio=model_info.get("audio", False),
-                    allow_video=model_info.get("video", False),
-                    model_info=model_info,
-                    forced_stats=request.get("forced_stats"),
-                )
+                custom_gift_token = gifts.CUSTOM_GIFT_ACTIVE.set(bool(request.get("custom_gift")))
+                try:
+                    reply, used_messages, mood_already_applied = await call_model(
+                        channel, user_text, request_author,
+                        image_parts=request["image_parts"],
+                        audio_parts=request["audio_parts"],
+                        video_parts=request["video_parts"],
+                        message_id=message.id,
+                        stream_reply=True, nsfw=nsfw,
+                        reply_message=message, on_first_send=mark_started,
+                        affection_context=request["affection_context"],
+                        reply_context=request["reply_context"],
+                        model_name=model_info.get("id"),
+                        allow_images=model_info.get("multimodal", model_info.get("image", True)),
+                        allow_audio=model_info.get("audio", False),
+                        allow_video=model_info.get("video", False),
+                        model_info=model_info,
+                        forced_stats=request.get("forced_stats"),
+                    )
+                finally:
+                    gifts.CUSTOM_GIFT_ACTIVE.reset(custom_gift_token)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
@@ -123,6 +129,9 @@ async def _run_request(channel, request, state):
                     request_author,
                     messages_with_reply,
                     allow_h_preference=request["nsfw"],
+                    mood_already_applied=mood_already_applied,
+                    is_dm=message.guild is None,
+                    turn_id=message.id,
                 )
             )
     finally:

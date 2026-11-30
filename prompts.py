@@ -143,4 +143,18 @@ H-Preference — gu/fetish/ranh giới NSFW mà Sensei đã nói RÕ. Đây là 
 Pacing — độ dài mặc định, mức chi tiết, khi nào ngắn/kỹ theo thói quen đọc của Sensei.
 Language — ngôn ngữ/từ ngữ Sensei thích (vẫn giữ xưng hô em - thầy/Sensei và phong thái Hoshino).
 Tone — mức thân mật/cách tiếp cận (luôn giữ khung lười/ojisan của Hoshino)."""
-    return MEMORY_REFLECTION_SYSTEM_PROMPT.replace("{CONTEXT_SPECIFIC_OUTPUT_INSTRUCTIONS}", output_instructions)
+    return (
+        MEMORY_REFLECTION_SYSTEM_PROMPT.replace(
+            "{CONTEXT_SPECIFIC_OUTPUT_INSTRUCTIONS}",
+            output_instructions,
+        )
+        + """
+
+[MOOD TAG TỨC THỜI]
+- Không lưu cảm xúc nhất thời vào personalization guide. Có thể xuất đúng một dòng `<mood>...</mood>` riêng ở CUỐI output để cập nhật mood hiện tại của Sensei.
+- Chỉ xuất tag nếu trao đổi mới nhất có sự kiện cảm xúc rõ ràng, đáng kể và câu trả lời chính CHƯA cập nhật mood. Trạng thái đã cập nhật được ghi trong input.
+- Nếu không có sự kiện rõ ràng hoặc mood đã được cập nhật, không xuất tag. Không suy diễn mood từ lịch sử cũ.
+- Tag chỉ được áp dụng nội bộ, không phải nội dung gửi Sensei. Chỉ dùng tối đa 2 cảm xúc, mỗi cảm xúc không quá ±5, kèm lý do ngắn dựa trên trao đổi mới nhất.
+- Ngoại lệ duy nhất cho format ở trên: có thể thêm mood tag riêng ở dòng cuối. Nếu không có guide mới nhưng có mood tag, xuất `-` ở dòng đầu rồi đến mood tag.
+"""
+    )

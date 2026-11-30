@@ -281,7 +281,7 @@ async def call_model(
     forced_stats: dict | None = None,
 ):
     """
-    stream_reply=False (mặc định): hành vi y hệt bản cũ — trả về (reply, messages)
+    stream_reply=False (mặc định): hành vi y hệt bản cũ — trả về (reply, messages, mood_already_applied)
     đầy đủ, KHÔNG tự gửi gì lên channel. Giữ nguyên để không phá các chỗ khác
     đang gọi call_model mà chưa cập nhật theo API mới.
 
@@ -503,12 +503,17 @@ async def call_model(
                     for _key, _val in forced_stats.items():
                         if isinstance(_val, dict):
                             _bucket = _stats.setdefault(_key, {})
+                            # forced_stats (quà) đang ở đơn vị tag -> đổi về intensity
+                            # giống _stats để footer hiển thị đúng và roundtrip ổn định.
+                            _unit = (config.EMO_UNIT if _key == "mood"
+                                     else config.REL_UNIT if _key == "rel" else 1.0)
                             for _k2, _v2 in _val.items():
-                                _bucket[_k2] = _bucket.get(_k2, 0) + _v2
+                                _bucket[_k2] = _bucket.get(_k2, 0) + float(_v2) * _unit
                         elif _val:
                             _stats[_key] = _stats.get(_key, 0) + _val
 
                 # Auto-retry nếu chỉ có control tags (kết quả chỉ là "...")
+                mood_already_applied = bool(_stats.get("mood") or _stats.get("shocked"))
                 if final_reply == "..." and max_output_tokens < config.MAX_OUTPUT_TOKENS_LIMIT:
                     retry_count = getattr(call_model, "_retry_count", 0)
                     if retry_count < 2:
@@ -579,7 +584,7 @@ async def call_model(
                     iteration + 1, len(final_reply),
                 )
                 call_model._retry_count = 0
-                return final_reply, messages
+                return final_reply, messages, mood_already_applied
 
             if stream_reply:
                 line_buf += thought_filter.finish()
@@ -664,7 +669,7 @@ async def call_model(
                         reply_message = None
                 else:
                     await channel.send(part)
-        return fallback_reply, messages
+        return fallback_reply, messages, False
     finally:
         # Đảm bảo typing luôn được tắt, dù thành công, lỗi, hay return sớm ở đâu.
         await _stop_typing()
