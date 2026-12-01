@@ -6,6 +6,7 @@ import discord
 from openai import AsyncOpenAI
 
 import config
+import retry_policy
 import stats_footer
 from client import bot, client_ai, db
 from context import build_messages_from_channel
@@ -239,7 +240,7 @@ async def _create_model_stream(create_kwargs: dict, author_id: int, model_info: 
 
     auth = await endpoint_profiles.get_profile_auth(author_id, profile_id)
     for attempt in range(auth["key_count"]):
-        client = AsyncOpenAI(base_url=auth["base_url"], api_key=auth["api_key"])
+        client = AsyncOpenAI(base_url=auth["base_url"], api_key=auth["api_key"], max_retries=0)
         try:
             stream = await client.chat.completions.create(**create_kwargs)
             return stream, client
@@ -352,8 +353,10 @@ async def call_model(
                 create_kwargs.update(tools=TOOLS_SCHEMA, tool_choice="auto", reasoning_effort="minimal")
 
             try:
-                stream, stream_client = await _create_model_stream(
-                    create_kwargs, author.id, model_info
+                # 502/503/504/429 từ gateway: thử lại với exponential backoff.
+                stream, stream_client = await retry_policy.run_with_retry(
+                    lambda: _create_model_stream(create_kwargs, author.id, model_info),
+                    label=f"chat create author={author.id} model={create_kwargs['model']}",
                 )
             except Exception as e:
                 profile_id = (model_info or {}).get("profile_id")

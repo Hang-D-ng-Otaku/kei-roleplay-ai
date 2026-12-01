@@ -119,6 +119,13 @@ MAX_TOOL_ITER = 4
 MAX_OUTPUT_TOKENS_DEFAULT = 2048
 MAX_OUTPUT_TOKENS_LIMIT = 16384
 
+# Retry cho lỗi tạm thời của provider (502/503/504, 429, mất kết nối...).
+# LLM_MAX_RETRIES = số lần thử lại sau lần gọi đầu tiên (tổng = 1 + 3 = 4 lần).
+LLM_MAX_RETRIES = 3
+LLM_RETRY_BASE_DELAY = 1.5      # giây, nhân đôi mỗi lần: 1.5s, 3s, 6s...
+LLM_RETRY_MAX_DELAY = 20.0      # chặn trên cho backoff và Retry-After
+LLM_RETRY_STATUSES = (408, 409, 429, 500, 502, 503, 504)
+
 CLEAR_CONFIRM_TEXT = "Uhe~, ok Sensei, em xoá trí nhớ tạm ở đây từ giờ trở đi nha!"
 
 TEXT_EXTENSIONS = {

@@ -5,6 +5,7 @@ from affection import affection
 from client import client_ai, db
 from logger import logger
 from model import split_reasoning
+import retry_policy
 from personalization import (
     personalization_format_retry_prompt,
     project_personalization_guide,
@@ -119,14 +120,17 @@ async def reflect_and_update_memory(
                 config.REFLECTION_TIMEOUT_SECONDS,
                 config.REFLECTION_MAX_TOKENS,
             )
-            response = await asyncio.wait_for(
-                client_ai.chat.completions.create(
-                    model=config.REFLECTION_MODEL_NAME,
-                    messages=messages,
-                    temperature=0.5,
-                    max_tokens=config.REFLECTION_MAX_TOKENS,
+            response = await retry_policy.run_with_retry(
+                lambda: asyncio.wait_for(
+                    client_ai.chat.completions.create(
+                        model=config.REFLECTION_MODEL_NAME,
+                        messages=messages,
+                        temperature=0.5,
+                        max_tokens=config.REFLECTION_MAX_TOKENS,
+                    ),
+                    timeout=config.REFLECTION_TIMEOUT_SECONDS,
                 ),
-                timeout=config.REFLECTION_TIMEOUT_SECONDS,
+                label=f"reflection author={author.id}",
             )
             clean_content, _ = split_reasoning(response.choices[0].message.content)
             clean_content = clean_content.strip()

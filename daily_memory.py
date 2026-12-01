@@ -9,6 +9,7 @@ import config
 from client import client_ai, db
 from logger import logger
 from model import split_reasoning
+import retry_policy
 
 DAILY_SUMMARY_PROMPT_VERSION = "daily-summary-v1"
 DAILY_SUMMARY_MAX_TOKENS = 149
@@ -143,19 +144,24 @@ async def summarize_daily_window(
         config.MODEL_NAME, timeout_seconds or config.DAILY_SUMMARY_TIMEOUT_SECONDS,
     )
 
-    model_call = client_ai.chat.completions.create(
-        model=config.MODEL_NAME,
-        messages=[
-            {"role": "system", "content": DAILY_MEMORY_SUMMARIZER_SYSTEM_PROMPT},
-            {"role": "user", "content": f"<TRANSCRIPT_DATA>\n{transcript}\n</TRANSCRIPT_DATA>"},
-        ],
-        temperature=0.1,
-        max_tokens=config.DAILY_SUMMARY_MAX_TOKENS,
-    )
-    try:
-        response = await asyncio.wait_for(
-            model_call,
+    async def _create_summary():
+        return await asyncio.wait_for(
+            client_ai.chat.completions.create(
+                model=config.MODEL_NAME,
+                messages=[
+                    {"role": "system", "content": DAILY_MEMORY_SUMMARIZER_SYSTEM_PROMPT},
+                    {"role": "user", "content": f"<TRANSCRIPT_DATA>\n{transcript}\n</TRANSCRIPT_DATA>"},
+                ],
+                temperature=0.1,
+                max_tokens=config.DAILY_SUMMARY_MAX_TOKENS,
+            ),
             timeout=timeout_seconds or config.DAILY_SUMMARY_TIMEOUT_SECONDS,
+        )
+
+    try:
+        response = await retry_policy.run_with_retry(
+            _create_summary,
+            label=f"daily_summary correlation_id={correlation_id}",
         )
     except asyncio.TimeoutError:
         logger.warning(
@@ -268,17 +274,23 @@ async def compact_old_daily_summaries(user_id: int, cutoff: str, *, timeout_seco
         "daily_summary.compact_model_start correlation_id=%s user_id=%s source_first_id=%s source_last_id=%s source_count=%s model=%s",
         correlation_id, user_id, source_first_id, source_last_id, len(old_rows), config.MODEL_NAME,
     )
-    response = await asyncio.wait_for(
-        client_ai.chat.completions.create(
-            model=config.MODEL_NAME,
-            messages=[
-                {"role": "system", "content": DAILY_MEMORY_COMPACTOR_SYSTEM_PROMPT},
-                {"role": "user", "content": f"<MEMORY_SUMMARY_DATA>\n{source_data}\n</MEMORY_SUMMARY_DATA>"},
-            ],
-            temperature=0.1,
-            max_tokens=config.DAILY_SUMMARY_MAX_TOKENS,
-        ),
-        timeout=timeout_seconds or config.DAILY_SUMMARY_TIMEOUT_SECONDS,
+    async def _create_compaction():
+        return await asyncio.wait_for(
+            client_ai.chat.completions.create(
+                model=config.MODEL_NAME,
+                messages=[
+                    {"role": "system", "content": DAILY_MEMORY_COMPACTOR_SYSTEM_PROMPT},
+                    {"role": "user", "content": f"<MEMORY_SUMMARY_DATA>\n{source_data}\n</MEMORY_SUMMARY_DATA>"},
+                ],
+                temperature=0.1,
+                max_tokens=config.DAILY_SUMMARY_MAX_TOKENS,
+            ),
+            timeout=timeout_seconds or config.DAILY_SUMMARY_TIMEOUT_SECONDS,
+        )
+
+    response = await retry_policy.run_with_retry(
+        _create_compaction,
+        label=f"daily_summary.compact correlation_id={correlation_id}",
     )
     clean_content, _ = split_reasoning((response.choices[0].message.content or "").strip())
     try:
