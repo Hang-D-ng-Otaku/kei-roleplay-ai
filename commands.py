@@ -7,6 +7,7 @@ import gifts
 import endpoint_profiles
 import model_settings
 from client import db
+from formatting import summarize_error
 from logger import logger
 from affection import affection
 
@@ -84,6 +85,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Hoshino (dropdown, `gift <món>` hoặc quà tự chọn)
+`{config.BOT_PREFIX} reload` - Nạp lại `.env` (model list, endpoint, key) mà không cần restart (admin)
 `{config.BOT_PREFIX} help` - Xem lại danh sách lệnh này
 
 """
@@ -443,6 +445,32 @@ class EndpointConfigView(discord.ui.View):
         self.stop()
 
 
+async def _reload_runtime() -> dict:
+    """Nạp lại .env và thay client AI mới mà không cần restart bot."""
+    import client as client_module
+    import daily_memory
+    import memory_reflection
+    import model as model_module
+    from openai import AsyncOpenAI
+
+    info = config.reload_env()
+    new_client = AsyncOpenAI(
+        base_url=config.LM_BASE_URL, api_key=config.LM_API_KEY, max_retries=0,
+    )
+    old_client = client_module.client_ai
+    client_module.client_ai = new_client
+    # Các module import tên client_ai trực tiếp nên phải trỏ lại thủ công.
+    for module in (model_module, daily_memory, memory_reflection):
+        module.client_ai = new_client
+    model_settings.invalidate_all()
+    if old_client is not None:
+        try:
+            await old_client.close()
+        except Exception:
+            logger.warning("Không đóng được client AI cũ khi reload", exc_info=True)
+    return info
+
+
 async def handle_command(message: discord.Message, user_text: str) -> bool:
     lowered = user_text.lower().strip()
     logger.info(
@@ -457,6 +485,24 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
     if lowered == "gift" or lowered.startswith("gift "):
         arg = user_text.strip()[4:].strip()
         await gifts.handle(message, arg)
+        return True
+
+    if lowered == "reload":
+        perms = getattr(message.author, "guild_permissions", None)
+        if message.guild and not (perms and perms.manage_guild):
+            await message.channel.send("Uhe~... reload config là việc của admin server thôi nha Sensei.")
+            return True
+        try:
+            info = await _reload_runtime()
+        except Exception as exc:
+            logger.exception("Reload config thất bại")
+            await message.channel.send(f"...reload lỗi rồi. ({summarize_error(exc)})")
+            return True
+        await message.channel.send(
+            f"Nạp lại config xong~ Có {info['model_count']} model trong list, "
+            f"model mặc định `{info['model_name']}`, endpoint `{info['base_url']}`. "
+            "Không cần restart nữa nha Sensei."
+        )
         return True
 
     if lowered == "help":

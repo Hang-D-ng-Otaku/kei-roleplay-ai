@@ -415,3 +415,29 @@ AROUSAL_HALFLIFE = 30 * 60.0   # giây
 AROUSAL_LEVEL1 = 50.0
 AROUSAL_LEVEL2 = 75.0
 AROUSAL_TAG_MAX = 40.0
+
+
+def reload_env() -> dict:
+    """Nạp lại các biến phụ thuộc .env mà không cần restart bot.
+
+    Chỉ đụng tới phần đọc từ .env (endpoint, key, model list...). Các giá trị
+    khác trong file này (prompt, hệ số affection...) vẫn là hằng số.
+    """
+    global LM_BASE_URL, LM_API_KEY, MODEL_NAME, REFLECTION_MODEL_NAME
+    global CUSTOM_ENDPOINT_ENCRYPTION_KEY, MODEL_CHOICES
+
+    load_dotenv(os.path.join(PROJECT_DIR, ".env"), encoding="utf-8-sig", override=True)
+
+    LM_BASE_URL = os.environ.get("LM_BASE_URL", "https://192.168.1.96:1234/v1")
+    LM_API_KEY = os.environ.get("LM_API_KEY", "")
+    MODEL_NAME = os.environ.get("MODEL_NAME", "google/gemma4-12b-it")
+    REFLECTION_MODEL_NAME = MODEL_NAME
+    CUSTOM_ENDPOINT_ENCRYPTION_KEY = os.environ.get("CUSTOM_ENDPOINT_ENCRYPTION_KEY", "")
+    MODEL_CHOICES = _parse_model_choices(
+        os.environ.get("MODEL_LIST") or os.environ.get("MODELS") or ""
+    )
+    return {
+        "model_name": MODEL_NAME,
+        "base_url": LM_BASE_URL,
+        "model_count": len(MODEL_CHOICES),
+    }

@@ -74,6 +74,11 @@ def invalidate_user_cache(user_id: int) -> None:
     _user_models.pop(int(user_id), None)
 
 
+def invalidate_all() -> None:
+    """Xoá cache model của mọi user (dùng khi reload config)."""
+    _user_models.clear()
+
+
 async def get_model_for_user(user_id: int) -> dict:
     """Model info this user selected, falling back to MODEL_NAME from .env."""
     user_id = int(user_id)
