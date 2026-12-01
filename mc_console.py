@@ -8,6 +8,7 @@ import discord
 import config
 from client import bot
 from affection import affection
+from logger import logger
 from status_notifier import notify_offline
 
 _START_TS = time.time()
@@ -36,6 +37,10 @@ def console_command_listener(loop: asyncio.AbstractEventLoop):
 
         if cmd == "status" or cmd.startswith("status "):
             asyncio.run_coroutine_threadsafe(handle_status_command(raw), loop)
+            continue
+
+        if cmd == "reload":
+            asyncio.run_coroutine_threadsafe(handle_reload_command(), loop)
             continue
 
         if cmd in ["stop", "end"]:
@@ -99,6 +104,47 @@ async def handle_status_command(cmd: str):
         print(f"Status updated: {status_str.upper()} - {type_str} - {name!r}", flush=True)
     except Exception as e:
         print(f"Failed to update status: {e}", flush=True)
+
+
+async def reload_runtime() -> dict:
+    """Nạp lại .env và thay client AI mới mà không cần restart bot."""
+    import client as client_module
+    import daily_memory
+    import memory_reflection
+    import model as model_module
+    import model_settings
+    from openai import AsyncOpenAI
+
+    info = config.reload_env()
+    new_client = AsyncOpenAI(
+        base_url=config.LM_BASE_URL, api_key=config.LM_API_KEY, max_retries=0,
+    )
+    old_client = client_module.client_ai
+    client_module.client_ai = new_client
+    # Các module import tên client_ai trực tiếp nên phải trỏ lại thủ công.
+    for module in (model_module, daily_memory, memory_reflection):
+        module.client_ai = new_client
+    model_settings.invalidate_all()
+    if old_client is not None:
+        try:
+            await old_client.close()
+        except Exception:
+            logger.warning("Không đóng được client AI cũ khi reload", exc_info=True)
+    return info
+
+
+async def handle_reload_command():
+    try:
+        info = await reload_runtime()
+    except Exception as exc:
+        logger.exception("Reload config thất bại")
+        print(f"Reload failed: {exc}", flush=True)
+        return
+    print(
+        f"Reloaded: {info['model_count']} model, default {info['model_name']}, "
+        f"endpoint {info['base_url']}",
+        flush=True,
+    )
 
 
 async def _shutdown():
