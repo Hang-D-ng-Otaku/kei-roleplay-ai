@@ -21,6 +21,7 @@ from affection import affection
 
 
 _channel_requests = {}
+_reflection_tasks: dict[int, asyncio.Task] = {}
 _affection_started = False
 _daily_summary_stop = None
 _daily_summary_task = None
@@ -46,12 +47,50 @@ async def _get_reply_context(message: discord.Message) -> str | None:
     return f"{referenced.author.display_name}: {content}"
 
 
+def _cancel_reflection(user_id: int) -> None:
+    """Huỷ reflection đang chạy của user (nếu có) để không đụng lượt mới."""
+    task = _reflection_tasks.pop(int(user_id), None)
+    if task is not None and not task.done():
+        task.cancel()
+        logger.info("Huỷ reflection đang chạy của user=%s", user_id)
+
+
+async def _save_cancelled_turn(author, channel, message, user_text: str, partial_state: dict) -> None:
+    """Lưu phần đã gửi của lượt bị huỷ vào global history."""
+    reply = (partial_state.get("reply") or "").strip()
+    if not reply or reply == IGNORE_REPLY:
+        return
+    try:
+        guild_id = message.guild.id if message.guild else None
+        guild_name = message.guild.name if message.guild else None
+        channel_name = getattr(channel, "name", None) or "DM"
+        await db.add_global_history(
+            author.id, "user", f"{author.display_name}: {user_text}",
+            channel_id=channel.id, channel_name=channel_name,
+            guild_id=guild_id, guild_name=guild_name, keep=config.GLOBAL_HISTORY_KEEP,
+        )
+        await db.add_global_history(
+            author.id, "assistant", reply,
+            channel_id=channel.id, channel_name=channel_name,
+            guild_id=guild_id, guild_name=guild_name, keep=config.GLOBAL_HISTORY_KEEP,
+        )
+        logger.info(
+            "Đã lưu lượt bị huỷ của user=%s channel=%s (%d ký tự)",
+            author.id, channel.id, len(reply),
+        )
+    except Exception:
+        logger.exception(
+            "Không lưu được lượt bị huỷ của user=%s channel=%s", author.id, channel.id,
+        )
+
+
 async def _run_request(channel, request, state):
     state["request"] = request
     request_author = request["author"]
     message = request["message"]
     user_text = request["user_text"]
     mood_already_applied = False
+    partial_state: dict = {}
     state["started"] = False
 
     def mark_started():
@@ -80,10 +119,14 @@ async def _run_request(channel, request, state):
                         allow_video=model_info.get("video", False),
                         model_info=model_info,
                         forced_stats=request.get("forced_stats"),
+                        partial_state=partial_state,
                     )
                 finally:
                     gifts.CUSTOM_GIFT_ACTIVE.reset(custom_gift_token)
             except asyncio.CancelledError:
+                await asyncio.shield(
+                    _save_cancelled_turn(request_author, channel, message, user_text, partial_state)
+                )
                 raise
             except Exception as e:
                 if (request.get("model_info") or {}).get("profile_id"):
@@ -123,7 +166,8 @@ async def _run_request(channel, request, state):
                 guild_id=guild_id, guild_name=guild_name, keep=config.GLOBAL_HISTORY_KEEP,
             )
             messages_with_reply = used_messages + [{"role": "assistant", "content": reply}]
-            asyncio.create_task(
+            _cancel_reflection(request_author.id)
+            reflection_task = asyncio.create_task(
                 reflect_and_update_memory(
                     channel.id,
                     request_author,
@@ -132,6 +176,13 @@ async def _run_request(channel, request, state):
                     mood_already_applied=mood_already_applied,
                     is_dm=message.guild is None,
                     turn_id=message.id,
+                )
+            )
+            _reflection_tasks[request_author.id] = reflection_task
+            reflection_task.add_done_callback(
+                lambda done, uid=request_author.id: (
+                    _reflection_tasks.pop(uid, None)
+                    if _reflection_tasks.get(uid) is done else None
                 )
             )
     finally:
@@ -165,6 +216,7 @@ def _enqueue_request(channel, request):
             "Huỷ lượt đang chạy của user=%s channel=%s do có tin nhắn mới",
             request["author"].id, channel.id,
         )
+        _cancel_reflection(request["author"].id)
         active.cancel()
         request["user_text"] = f"{current_request['user_text']}\n{request['user_text']}"
         state["request"] = request

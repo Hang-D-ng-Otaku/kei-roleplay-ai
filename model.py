@@ -218,6 +218,7 @@ async def _flush_lines(channel, buf: str, send_state: dict) -> tuple[str, bool]:
         line, buf = buf.split("\n", 1)
         line = strip_speaker_prefix(line)
         if line.strip() and line.strip() != IGNORE_REPLY:
+            send_state.setdefault("sent_lines", []).append(line.strip())
             for part in split_message(line, 1900):
                 if send_state["on_first_send"] is not None:
                     send_state["on_first_send"]()
@@ -280,6 +281,7 @@ async def call_model(
     allow_video: bool = False,
     model_info: dict | None = None,
     forced_stats: dict | None = None,
+    partial_state: dict | None = None,
 ):
     """
     stream_reply=False (mặc định): hành vi y hệt bản cũ — trả về (reply, messages, mood_already_applied)
@@ -455,6 +457,10 @@ async def call_model(
                     logger.exception("Lỗi khi đọc stream cho author=%s channel=%s", author.id, channel.id)
                 raise
             finally:
+                # Ghi lại phần đã gửi để nơi gọi lưu history nếu lượt bị huỷ giữa chừng.
+                if partial_state is not None:
+                    partial_state["reply"] = "\n".join(send_state.get("sent_lines") or [])
+                    partial_state["messages"] = messages
                 if stream_client is not None:
                     await stream_client.close()
 
