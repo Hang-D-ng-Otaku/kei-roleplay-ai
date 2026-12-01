@@ -158,11 +158,13 @@ def _enqueue_request(channel, request):
         return
 
     current_request = state["request"]
-    if (
-        not state["started"]
-        and current_request is not None
-        and current_request["author"].id == request["author"].id
-    ):
+    if current_request is not None and current_request["author"].id == request["author"].id:
+        # Tin mới của cùng user: huỷ ngay lượt đang chạy (kể cả đang stream dở)
+        # rồi gộp nội dung vào một request mới.
+        logger.info(
+            "Huỷ lượt đang chạy của user=%s channel=%s do có tin nhắn mới",
+            request["author"].id, channel.id,
+        )
         active.cancel()
         request["user_text"] = f"{current_request['user_text']}\n{request['user_text']}"
         state["request"] = request
