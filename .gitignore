@@ -52,6 +52,7 @@ yarn-error.log*
 *.tmp
 temp/
 tmp/
+.temp/
 
 %cd%/
 
@@ -67,4 +68,5 @@ logs/
 /try_*.py
 /test_*.py
 /*_test.py
+/_tmp_*
 /*.bak
