@@ -531,5 +531,4 @@ round-tripping.
 
 ## License
 
-No license file is included in this repository. Treat it as private / all-rights-reserved unless a
-license is added by the maintainer.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
