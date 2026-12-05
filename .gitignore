@@ -25,8 +25,7 @@ venv.bak/
 message_map.json
 webhook_store.json
 mcss_server_config.json
-/tests/*
-!/tests/test_personalization.py
+/tests/
 
 # Models, Checkpoints & Large Data
 *.bin
