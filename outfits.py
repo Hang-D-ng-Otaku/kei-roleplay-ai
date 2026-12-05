@@ -9,12 +9,12 @@ DEFAULT_KEY = "abydos"
 MAX_CUSTOM, MAX_NAME, MAX_DESC, MAX_SELECT = 10, 30, 300, 25
 
 PRESETS = {
- "abydos": {"name":"Đồng phục Abydos","desc":"Đồng phục Abydos mặc lỏng, không khoác blazer: sơ mi trắng cổ bẻ mở vài cúc, cà vạt cyan thắt lỏng, huy hiệu học sinh cài ngực trái; harness chiến thuật đen có khóa + đai lưng đen, sơ mi sơ-vin vào chân váy xám xếp ly caro mờ; găng tay đen hở ngón; tất trắng lệch (trái tất gân, phải tất cổ thấp), sneaker cao cổ navy dây/đế trắng; bên trong: quần lót trắng trơn kiểu thể thao, đường may đơn giản."},
- "swimsuit": {"name":"Đồ bơi mùa hè","desc":"Đồ bơi mùa hè: bikini trắng hai mảnh viền diềm, sandal, khoác áo choàng biển mỏng; kính râm gọng trắng tròng xanh; tóc hồng dài tới đùi buộc hai phần bằng kẹp đỏ, răng nanh phải; ôm phao cá voi xanh đậm trong suốt cỡ lớn; khiên EMIHORUS kính chống đạn; bên trong: không mặc thêm, quần bikini trắng viền diềm là lớp duy nhất."},
- "armed": {"name":"Trang bị chiến đấu","desc":"Trang bị chiến đấu: sơ mi trắng rộng xắn tay, cà vạt cyan lỏng, chân váy xám xếp ly; găng hở ngón, đai chiến thuật có khóa; giáp chống đạn đen MTV01 kiểu quân đội, bao súng ngắn giữa ngực; tóc đuôi ngựa hồng dài tới thắt lưng, hai lọn dài ôm mặt, mái giữa dài che trán, ahoge dài; bên trong: quần lót trắng trơn dạng shorts bó."},
- "first_year": {"name":"Hoshino năm nhất","desc":"Thời năm nhất: tóc hồng ngắn bob, hai lọn thấp gần tai buộc dây đen, ahoge ngắn; sơ mi trắng cài kín, cà vạt cyan thắt gọn; giáp chống đạn đen nhiều túi, bao súng ngắn giữa ngực, bảng sọc đỏ-trắng ngực trái; băng tay Abydos đen trên cánh tay phải; váy xám caro, găng hở ngón, tất cao gối trắng, bốt chiến thuật đen đế trắng; bên trong: quần lót trắng trơn, ống suông cổ điển."},
- "sleep": {"name":"Đồ ngủ ở nhà","desc":"Đồ ngủ ở nhà: áo thun rộng quá khổ, quần short mềm, tất lười, tóc buộc rối, ôm gối ngủ; bên trong: quần lót trắng trơn."},
- "tracksuit": {"name":"Đồ thể thao","desc":"Bộ đồ thể dục truyền thống: áo thun ringer trắng kem cổ tròn tay ngắn bo viền xanh xám dáng rộng, phối quần short ôm tối màu sọc trắng; tóc hồng dài xõa tự nhiên thả rũ qua vai; bên trong: quần lót trắng trơn."},
+ "abydos": {"name":"Đồng phục Abydos","desc":"Đồng phục Abydos mặc lỏng, không khoác blazer: sơ mi trắng cổ bẻ mở vài cúc, cà vạt cyan thắt lỏng, huy hiệu học sinh cài ngực trái; harness chiến thuật đen có khóa + đai lưng đen, sơ mi sơ-vin vào chân váy xám xếp ly caro mờ; găng tay đen hở ngón; tất trắng lệch (trái tất gân, phải tất cổ thấp), sneaker cao cổ navy dây/đế trắng; lót: trắng trơn, kiểu thể thao."},
+ "swimsuit": {"name":"Đồ bơi mùa hè","desc":"Đồ bơi mùa hè: bikini trắng hai mảnh viền diềm, sandal, khoác áo choàng biển mỏng; kính râm gọng trắng tròng xanh; tóc hồng dài tới đùi buộc hai phần bằng kẹp đỏ, răng nanh phải; ôm phao cá voi xanh đậm trong suốt cỡ lớn; khiên EMIHORUS kính chống đạn; lót: chỉ quần bikini, không thêm lớp."},
+ "armed": {"name":"Trang bị chiến đấu","desc":"Trang bị chiến đấu: sơ mi trắng rộng xắn tay, cà vạt cyan lỏng, chân váy xám xếp ly; găng hở ngón, đai chiến thuật có khóa; giáp chống đạn đen MTV01 kiểu quân đội, bao súng ngắn giữa ngực; tóc đuôi ngựa hồng dài tới thắt lưng, hai lọn dài ôm mặt, mái giữa dài che trán, ahoge dài; lót: trắng trơn, shorts bó."},
+ "first_year": {"name":"Hoshino năm nhất","desc":"Thời năm nhất: tóc hồng ngắn bob, hai lọn thấp gần tai buộc dây đen, ahoge ngắn; sơ mi trắng cài kín, cà vạt cyan thắt gọn; giáp chống đạn đen nhiều túi, bao súng ngắn giữa ngực, bảng sọc đỏ-trắng ngực trái; băng tay Abydos đen trên cánh tay phải; váy xám caro, găng hở ngón, tất cao gối trắng, bốt chiến thuật đen đế trắng; lót: trắng trơn, ống suông."},
+ "sleep": {"name":"Đồ ngủ ở nhà","desc":"Đồ ngủ ở nhà: áo thun rộng quá khổ, quần short mềm, tất lười, tóc buộc rối, ôm gối ngủ; lót: trắng trơn."},
+ "tracksuit": {"name":"Đồ thể thao","desc":"Bộ đồ thể dục truyền thống: áo thun ringer trắng kem cổ tròn tay ngắn bo viền xanh xám dáng rộng, phối quần short ôm tối màu sọc trắng; tóc hồng dài xõa tự nhiên thả rũ qua vai; lót: trắng trơn."},
 }
 _tool_last = {}
 
@@ -192,10 +192,10 @@ async def _owner_ok(it, uid):
     return True
 
 def _public_desc(desc, lust):
-    """An phan ben trong: khoi panel khi Lust nen < 4 (easter egg)."""
+    """An phan lot: khoi panel khi Lust nen < 4 (easter egg)."""
     if int(lust or 0) >= 4:
         return desc
-    i = desc.find("bên trong:")
+    i = desc.find("lót:")
     return desc[:i].rstrip("; ").rstrip() if i >= 0 else desc
 
 def _panel_embed(state, lust=0):
