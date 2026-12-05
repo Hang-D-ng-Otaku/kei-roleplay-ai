@@ -91,6 +91,7 @@ async def build_messages_from_channel(
     collected.reverse()
 
     user_memory = await db.get_memory(current_author.id)
+    user_identity = await db.get_identity(current_author.id)
     daily_rows = await db.get_daily_summary_context(current_author.id, keep_latest=3)
     daily_summary = "\n".join(
         projected for row in daily_rows
@@ -103,6 +104,11 @@ async def build_messages_from_channel(
     system_content = get_hoshino_system_prompt(nsfw=enable_nsfw)
     if user_memory:
         system_content += f"\n\n[Ghi nhớ về {current_author.display_name}]:\n{user_memory}"
+    if user_identity:
+        system_content += (
+            f"\n\n[Identity của {current_author.display_name} (do người dùng tự cung cấp)]:\n"
+            f"{user_identity}"
+        )
     if daily_summary:
         system_content += f"\n\n[Tóm tắt bộ nhớ gần đây của {current_author.display_name}]:\n{daily_summary}"
     if personalization:

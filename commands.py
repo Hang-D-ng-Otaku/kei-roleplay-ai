@@ -4,6 +4,7 @@ import discord
 
 import config
 import gifts
+import identity as identity_mod
 import endpoint_profiles
 import model_settings
 from client import db
@@ -78,6 +79,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} addchannel` - Bật auto-respond cho kênh hiện tại (Hoshino trả lời mọi tin nhắn, không cần prefix/mention)
 `{config.BOT_PREFIX} removechannel` - Tắt auto-respond cho kênh hiện tại
 `{config.BOT_PREFIX} remember <nội dung>` - Nhờ Hoshino ghi nhớ điều gì đó về bạn
+`{config.BOT_PREFIX} identity` - Đặt/sửa identity (mô tả bản thân/nhân vật) luôn được nạp vào context
 `{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
@@ -506,6 +508,129 @@ class EndpointConfigView(discord.ui.View):
         self.stop()
 
 
+class IdentityModal(discord.ui.Modal, title="Identity của bạn"):
+    def __init__(self, owner_id: int, identity_view: "IdentityView | None" = None):
+        super().__init__(timeout=600)
+        self.owner_id = int(owner_id)
+        self.identity_view = identity_view
+        self.text_input = discord.ui.TextInput(
+            label="Nội dung identity",
+            placeholder="Mô tả bản thân/nhân vật của bạn (có thể để trống nếu upload file)...",
+            required=False,
+            style=discord.TextStyle.paragraph,
+            max_length=4000,
+        )
+        self.file_input = discord.ui.FileUpload(required=False, max_values=1)
+        self.add_item(self.text_input)
+        self.add_item(self.file_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            content = ""
+            if self.file_input.values:
+                content = await identity_mod.read_identity_attachment(self.file_input.values[0])
+            if not content:
+                content = identity_mod.normalize_identity(self.text_input.value)
+            if not content:
+                await interaction.followup.send(
+                    "Chưa có nội dung nào. Gõ vào ô hoặc upload file .txt/.md rồi thử lại nha.",
+                    ephemeral=True,
+                )
+                return
+            await db.set_identity(self.owner_id, content)
+            if self.identity_view is not None:
+                self.identity_view.current = content
+                self.identity_view._build_items()
+                if self.identity_view.message is not None:
+                    await self.identity_view.message.edit(
+                        content=self.identity_view.render(),
+                        view=self.identity_view,
+                    )
+            preview = content if len(content) <= 500 else content[:500] + "..."
+            await interaction.followup.send(
+                f"Đã lưu identity ({len(content)} ký tự):\n>>> {preview}",
+                ephemeral=True,
+            )
+        except ValueError as exc:
+            await interaction.followup.send(str(exc), ephemeral=True)
+        except Exception:
+            logger.exception("Không lưu được identity của user=%s", self.owner_id)
+            await interaction.followup.send(
+                "Lưu identity không thành công, thử lại sau nha.", ephemeral=True
+            )
+
+
+class IdentityView(discord.ui.View):
+    def __init__(self, owner_id: int, current: str):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.current = current or ""
+        self.message = None
+        self._build_items()
+
+    def render(self) -> str:
+        if not self.current:
+            return (
+                "**Identity** — chưa đặt.\n"
+                "Bấm **Nhập / Sửa** để thêm: gõ trực tiếp hoặc upload file `.txt`/`.md`."
+            )
+        preview = self.current if len(self.current) <= 300 else self.current[:300] + "..."
+        return f"**Identity hiện tại** ({len(self.current)} ký tự):\n>>> {preview}"
+
+    def _build_items(self):
+        self.clear_items()
+        edit_button = discord.ui.Button(label="Nhập / Sửa", style=discord.ButtonStyle.primary)
+        edit_button.callback = self._edit
+        self.add_item(edit_button)
+        view_button = discord.ui.Button(label="Xem", style=discord.ButtonStyle.secondary)
+        view_button.callback = self._view
+        self.add_item(view_button)
+        if self.current:
+            delete_button = discord.ui.Button(label="Xóa", style=discord.ButtonStyle.danger)
+            delete_button.callback = self._delete
+            self.add_item(delete_button)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Uhe~... identity này của người khác mà Sensei.", ephemeral=True
+            )
+            return False
+        return True
+
+    async def _edit(self, interaction: discord.Interaction):
+        await interaction.response.send_modal(IdentityModal(self.owner_id, self))
+
+    async def _view(self, interaction: discord.Interaction):
+        if not self.current:
+            await interaction.response.send_message(
+                "Chưa có identity nào. Bấm **Nhập / Sửa** để thêm nha.", ephemeral=True
+            )
+            return
+        text = self.current
+        if len(text) > 1900:
+            text = text[:1900] + "\n...[cắt bớt]..."
+        await interaction.response.send_message(
+            f"**Identity hiện tại:**\n>>> {text}", ephemeral=True
+        )
+
+    async def _delete(self, interaction: discord.Interaction):
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            await db.clear_identity(self.owner_id)
+            self.current = ""
+            self._build_items()
+            if self.message is not None:
+                await self.message.edit(content=self.render(), view=self)
+            await interaction.followup.send("Đã xóa identity rồi nha.", ephemeral=True)
+        except Exception:
+            logger.exception("Không xóa được identity của user=%s", self.owner_id)
+            await interaction.followup.send(
+                "Xóa identity không thành công, thử lại sau nha.", ephemeral=True
+            )
+
+
 async def handle_command(message: discord.Message, user_text: str) -> bool:
     lowered = user_text.lower().strip()
     logger.info(
@@ -576,9 +701,21 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             await message.channel.send("Nhớ... cái gì cơ Sensei? Chưa thấy nói gì hết á.")
         return True
 
+    if lowered in ("identity", "id"):
+        current = await db.get_identity(message.author.id)
+        view = IdentityView(message.author.id, current)
+        view.message = await message.channel.send(view.render(), view=view)
+        return True
+
+    if lowered in ("identity clear", "id clear"):
+        await db.clear_identity(message.author.id)
+        await message.channel.send("Đã xóa identity của bạn rồi nha.")
+        return True
+
     if lowered == "forget":
         await db.clear_memory(message.author.id)
         await db.clear_personalization(message.author.id)
+        await db.clear_identity(message.author.id)
         await db.clear_global_history(message.author.id)
         from affection import bond, special
         await bond.clear_bond(message.author.id)

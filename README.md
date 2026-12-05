@@ -280,7 +280,8 @@ require the **Manage Server** permission.
 | `!hoshino addchannel` | Enable auto-respond in the current channel (Manage Server). |
 | `!hoshino removechannel` | Disable auto-respond in the current channel (Manage Server). |
 | `!hoshino remember <text>` | Ask Hoshino to remember something about you. |
-| `!hoshino forget` | Wipe your memory, personalization, global history, bond and relationship. |
+| `!hoshino identity` | Set/edit your identity (typed or `.txt`/`.md` upload), always injected into the prompt. |
+| `!hoshino forget` | Wipe your memory, identity, personalization, global history, bond and relationship. |
 | `!hoshino reasoning` | Show the most recent reasoning trace for this channel (if the model emits one). |
 | `!hoshino affection` | Show mood, bond, lust, experience, relationship axes and special relationship. |
 | `!hoshino lust reset` | Reset your transient arousal to 0. |
@@ -328,13 +329,13 @@ endpoint does not support images/audio/video (HTTP 415), the request is retried 
 
 ## Memory, personalization and daily summaries
 
-Three separate layers keep Hoshino consistent over time:
+Four separate layers keep Hoshino consistent over time:
 
 1. **Explicit memory** (`user_memory` table)
    - Written by `!hoshino remember` or the `update_memory` tool.
    - Lines are plain bullet notes; a `Relationship: label | description` line stores the special
      relationship.
-   - `!hoshino forget` clears memory, personalization, global history, bond and relationship.
+   - `!hoshino forget` clears memory, identity, personalization, global history, bond and relationship.
 
 2. **Personalization guide** (`user_personalization` table)
    - After each reply, a background **reflection** call rewrites a short guide with fixed
@@ -349,6 +350,12 @@ Three separate layers keep Hoshino consistent over time:
      compact JSON of facts, promises, H-preferences and emotional milestones (< 150 tokens).
    - Old summaries beyond the retention window are **compacted** into one rolling summary.
    - The latest compaction + up to 3 recent daily summaries are injected into the prompt.
+
+4. **Identity** (`user_identity` table)
+   - Free-form text set with `!hoshino identity` (typed in a modal or uploaded as `.txt`/`.md`).
+   - Written directly by the user, never edited by reflection, and always injected into the
+     system prompt as `[Identity of <name> (provided by the user)]`.
+   - `!hoshino identity clear` removes it; `!hoshino forget` also clears it.
 
 The bot also keeps a **global history** (last N turns per user across all channels/DMs) that the
 `search_history` tool and reflection use. `!hoshino clear` marks a per-channel cutoff.

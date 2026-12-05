@@ -80,6 +80,13 @@ class Database:
                 )"""
             )
             await db.execute(
+                """CREATE TABLE IF NOT EXISTS user_identity (
+                    user_id INTEGER PRIMARY KEY,
+                    content TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT
+                )"""
+            )
+            await db.execute(
                 """CREATE TABLE IF NOT EXISTS auto_channels (
                     channel_id INTEGER PRIMARY KEY,
                     guild_id INTEGER,
@@ -235,6 +242,30 @@ class Database:
     async def clear_personalization(self, user_id: int):
         async with aiosqlite.connect(self.path) as db:
             await db.execute("DELETE FROM user_personalization WHERE user_id = ?", (user_id,))
+            await db.commit()
+
+    async def get_identity(self, user_id: int) -> str:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT content FROM user_identity WHERE user_id = ?", (user_id,)
+            ) as cur:
+                row = await cur.fetchone()
+                return row["content"] if row else ""
+
+    async def set_identity(self, user_id: int, content: str):
+        now = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                """INSERT INTO user_identity (user_id, content, updated_at) VALUES (?, ?, ?)
+                   ON CONFLICT(user_id) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at""",
+                (user_id, content.strip(), now),
+            )
+            await db.commit()
+
+    async def clear_identity(self, user_id: int):
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute("DELETE FROM user_identity WHERE user_id = ?", (user_id,))
             await db.commit()
 
     async def get_user_setting(self, user_id: int, key: str, default: str | None = None) -> str | None:

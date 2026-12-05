@@ -139,6 +139,8 @@ AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".m4a", ".flac", ".aac", ".opus"}
 VIDEO_EXTENSIONS = {".mp4", ".mpeg", ".mpg", ".mov", ".webm", ".m4v", ".avi", ".mkv"}
 
 MAX_TEXT_FILE_CHARS = 4000
+MAX_IDENTITY_CHARS = 8000
+IDENTITY_FILE_EXTENSIONS = {".txt", ".md", ".markdown"}
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
 MAX_VIDEO_BYTES = 20 * 1024 * 1024
