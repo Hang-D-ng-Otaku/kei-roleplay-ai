@@ -97,17 +97,57 @@ def make_bar(val: float, max_val: float = 100.0, length: int = 10) -> str:
 class ModelSelectView(discord.ui.View):
     PAGE_SIZE = 25
 
-    def __init__(self, models: dict[str, dict], owner_id: int, current_model_name: str | None):
+    def __init__(
+        self,
+        models: dict[str, dict],
+        owner_id: int,
+        current_model_name: str | None,
+        current_info: dict | None = None,
+    ):
         super().__init__(timeout=180)
         self.owner_id = int(owner_id)
         self.models = list(models.items())
         self.current_model_name = current_model_name
+        self.current_info = dict(current_info or {})
+        self.message = None
         current_index = next(
             (index for index, (name, _) in enumerate(self.models) if name == current_model_name),
             0,
         )
         self.page = current_index // self.PAGE_SIZE
         self._build_items()
+
+    def _current_entry(self) -> tuple[str | None, dict]:
+        """Tên + info của model đang dùng (kể cả khi không còn trong list)."""
+        if self.current_model_name:
+            for name, info in self.models:
+                if name == self.current_model_name:
+                    return name, info
+        return None, self.current_info
+
+    def _description_of(self, info: dict) -> str:
+        text = (info.get("description") or "").strip()
+        if not text:
+            text = endpoint_profiles.capability_label(info)
+        return text or "Chưa có mô tả."
+
+    def render(self, changed: str | None = None) -> str:
+        """Nội dung text của message (desc hiện bằng subtext cho dễ đọc)."""
+        name, info = self._current_entry()
+        label = name or info.get("name") or info.get("id") or "không có trong MODEL_LIST"
+        lines = []
+        if changed:
+            lines.append(f"✅ Đã đổi: **{changed}**")
+            lines.append(f"-# {self._description_of(info)}")
+            lines.append("")
+        lines.append(f"📋 Model đang dùng: **{label}**")
+        lines.append(f"-# {self._description_of(info)}")
+        pages = (len(self.models) + self.PAGE_SIZE - 1) // self.PAGE_SIZE
+        if pages > 1:
+            lines.append(f"-# Trang {self.page + 1}/{pages} · {len(self.models)} model")
+        else:
+            lines.append(f"-# {len(self.models)} model — mở menu bên dưới để đổi.")
+        return "\n".join(lines)
 
     def _build_items(self):
         self.clear_items()
@@ -150,7 +190,7 @@ class ModelSelectView(discord.ui.View):
     async def _change_page(self, interaction: discord.Interaction, step: int):
         self.page += step
         self._build_items()
-        await interaction.response.edit_message(view=self)
+        await interaction.response.edit_message(content=self.render(), view=self)
 
     async def _previous_page(self, interaction: discord.Interaction):
         await self._change_page(interaction, -1)
@@ -175,10 +215,16 @@ class ModelSelectView(discord.ui.View):
             )
             return
 
-        self.stop()
-        await interaction.response.edit_message(
-            content=f"Đã đổi model của bạn sang **{name}**.", view=None
-        )
+        if name == self.current_model_name:
+            await interaction.response.send_message(
+                "Model này đang dùng rồi nha Sensei.", ephemeral=True
+            )
+            return
+
+        self.current_model_name = name
+        self.current_info = dict(dict(self.models).get(name) or {})
+        self._build_items()
+        await interaction.response.edit_message(content=self.render(changed=name), view=self)
 
 
 def _format_override_line(model_id: str, caps: dict) -> str:
@@ -189,7 +235,11 @@ def _format_override_line(model_id: str, caps: dict) -> str:
     return f"{model_id}={','.join(parts)}"
 
 
-def _config_embed(profiles: list[dict], encryption_ready: bool) -> discord.Embed:
+def _config_embed(
+    profiles: list[dict],
+    encryption_ready: bool,
+    current_info: dict | None = None,
+) -> discord.Embed:
     embed = discord.Embed(
         title="Cấu hình endpoint riêng",
         description=(
@@ -197,6 +247,16 @@ def _config_embed(profiles: list[dict], encryption_ready: bool) -> discord.Embed
         ),
         color=discord.Color.blue(),
     )
+    if current_info:
+        label = current_info.get("name") or current_info.get("id") or "?"
+        desc = (current_info.get("description") or "").strip()
+        if not desc:
+            desc = endpoint_profiles.capability_label(current_info)
+        source = "endpoint riêng" if current_info.get("profile_id") else "danh sách chung"
+        embed.description = (
+            f"**Model đang dùng:** {label}\n{desc}\n-# Nguồn: {source}\n\n"
+            + embed.description
+        )
     if not encryption_ready:
         embed.description += (
             "\n\n⚠️ Chưa cấu hình `CUSTOM_ENDPOINT_ENCRYPTION_KEY` trong `.env`; "
@@ -290,6 +350,7 @@ class EndpointProfileModal(discord.ui.Modal, title="Cấu hình endpoint profile
                     embed=_config_embed(
                         self.config_view.profiles,
                         endpoint_profiles.encryption_configured(),
+                        self.config_view.current_info,
                     ),
                     view=self.config_view,
                 )
@@ -336,6 +397,7 @@ class DeleteProfileView(discord.ui.View):
                     embed=_config_embed(
                         self.config_view.profiles,
                         endpoint_profiles.encryption_configured(),
+                        self.config_view.current_info,
                     ),
                     view=self.config_view,
                 )
@@ -352,10 +414,11 @@ class DeleteProfileView(discord.ui.View):
 
 
 class EndpointConfigView(discord.ui.View):
-    def __init__(self, owner_id: int, profiles: list[dict]):
+    def __init__(self, owner_id: int, profiles: list[dict], current_info: dict | None = None):
         super().__init__(timeout=300)
         self.owner_id = int(owner_id)
         self.profiles = profiles
+        self.current_info = dict(current_info or {})
         self.selected_profile_id = None
         self.config_message = None
         self._build_items()
@@ -469,9 +532,16 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         except endpoint_profiles.ProfileStoreError as exc:
             await message.channel.send(str(exc))
             return True
-        view = EndpointConfigView(message.author.id, profiles)
+        try:
+            current_info = await model_settings.get_model_for_user(message.author.id)
+        except Exception:
+            logger.exception("Không đọc được model hiện tại của user=%s", message.author.id)
+            current_info = None
+        view = EndpointConfigView(message.author.id, profiles, current_info)
         view.config_message = await message.channel.send(
-            embed=_config_embed(profiles, endpoint_profiles.encryption_configured()),
+            embed=_config_embed(
+                profiles, endpoint_profiles.encryption_configured(), current_info
+            ),
             view=view,
         )
         return True
@@ -538,15 +608,8 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             await message.channel.send("Chưa có model nào được cấu hình.")
             return True
         current_name = current_info.get("name") or model_settings.name_for(current_info.get("id"))
-        if current_name:
-            current_line = f"Model hiện tại của bạn: **{current_name}**"
-            current_line += f" ({endpoint_profiles.capability_label(current_info)})"
-        else:
-            current_line = "Model hiện tại của bạn: không có trong MODEL_LIST"
-        view = ModelSelectView(models, message.author.id, current_name)
-        await message.channel.send(
-            f"**Chọn model cho riêng bạn**\n{current_line}", view=view
-        )
+        view = ModelSelectView(models, message.author.id, current_name, current_info)
+        view.message = await message.channel.send(view.render(), view=view)
         return True
 
     if lowered == "lust reset":
