@@ -4,6 +4,7 @@ import json
 import discord
 
 import config
+import outfits
 import stats_footer
 from attachments import process_attachments
 from client import bot, db
@@ -118,6 +119,7 @@ async def build_messages_from_channel(
         )
     if affection_context:
         system_content += f"\n\n{affection.build_prompt_block(affection_context, nsfw=enable_nsfw)}"
+    system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
     if reply_context:
         system_content += f"\n\n(Replying to {reply_context})"
     bot_streak = _consecutive_bot_streak(collected, current_author)

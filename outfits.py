@@ -1,0 +1,280 @@
+"""Outfit presets + panel cho Hoshino."""
+
+import json, time, unicodedata, uuid
+import discord
+from client import db
+
+SETTING_KEY = "outfit:state"
+DEFAULT_KEY = "abydos"
+MAX_CUSTOM, MAX_NAME, MAX_DESC, MAX_SELECT = 10, 30, 300, 25
+
+PRESETS = {
+ "abydos": {"name":"Đồng phục Abydos","desc":"Đồng phục Abydos mặc lỏng, không khoác blazer: sơ mi trắng cổ bẻ mở vài cúc, cà vạt cyan thắt lỏng, huy hiệu học sinh cài ngực trái; harness chiến thuật đen có khóa + đai lưng đen, sơ mi sơ-vin vào chân váy xám xếp ly caro mờ; găng tay đen hở ngón; tất trắng lệch (trái tất gân, phải tất cổ thấp), sneaker cao cổ navy dây/đế trắng; bên trong: quần lót trắng trơn kiểu thể thao, đường may đơn giản."},
+ "swimsuit": {"name":"Đồ bơi mùa hè","desc":"Đồ bơi mùa hè: bikini trắng hai mảnh viền diềm, sandal, khoác áo choàng biển mỏng; kính râm gọng trắng tròng xanh; tóc hồng dài tới đùi buộc hai phần bằng kẹp đỏ, răng nanh phải; ôm phao cá voi xanh đậm trong suốt cỡ lớn; khiên EMIHORUS kính chống đạn; bên trong: không mặc thêm, quần bikini trắng viền diềm là lớp duy nhất."},
+ "armed": {"name":"Trang bị chiến đấu","desc":"Trang bị chiến đấu: sơ mi trắng rộng xắn tay, cà vạt cyan lỏng, chân váy xám xếp ly; găng hở ngón, đai chiến thuật có khóa; giáp chống đạn đen MTV01 kiểu quân đội, bao súng ngắn giữa ngực; tóc đuôi ngựa hồng dài tới thắt lưng, hai lọn dài ôm mặt, mái giữa dài che trán, ahoge dài; bên trong: quần lót trắng trơn dạng shorts bó."},
+ "first_year": {"name":"Hoshino năm nhất","desc":"Thời năm nhất: tóc hồng ngắn bob, hai lọn thấp gần tai buộc dây đen, ahoge ngắn; sơ mi trắng cài kín, cà vạt cyan thắt gọn; giáp chống đạn đen nhiều túi, bao súng ngắn giữa ngực, bảng sọc đỏ-trắng ngực trái; băng tay Abydos đen trên cánh tay phải; váy xám caro, găng hở ngón, tất cao gối trắng, bốt chiến thuật đen đế trắng; bên trong: quần lót trắng trơn, ống suông cổ điển."},
+ "sleep": {"name":"Đồ ngủ ở nhà","desc":"Đồ ngủ ở nhà: áo thun rộng quá khổ, quần short mềm, tất lười, tóc buộc rối, ôm gối ngủ; bên trong: quần lót trắng trơn."},
+ "tracksuit": {"name":"Đồ thể thao","desc":"Bộ đồ thể dục truyền thống: áo thun ringer trắng kem cổ tròn tay ngắn bo viền xanh xám dáng rộng, phối quần short ôm tối màu sọc trắng; tóc hồng dài xõa tự nhiên thả rũ qua vai; bên trong: quần lót trắng trơn."},
+}
+_tool_last = {}
+
+def sanitize(text, limit=MAX_DESC):
+    text = str(text or "").replace("<", "").replace(">", "")
+    return " ".join(text.split())[:limit].strip()
+
+def _key(text):
+    text = str(text or "").replace("đ", "d").replace("Đ", "D")
+    text = unicodedata.normalize("NFD", text)
+    return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").lower().split())
+
+def _default_state():
+    return {"current": {"type":"preset","key":DEFAULT_KEY}, "custom":[]}
+
+async def get_state(uid):
+    raw = await db.get_setting(uid, SETTING_KEY)
+    try: state = json.loads(raw) if raw else {}
+    except Exception: state = {}
+    if not isinstance(state, dict): state = {}
+    custom = []
+    for item in (state.get("custom") if isinstance(state.get("custom"), list) else [])[:MAX_CUSTOM]:
+        if not isinstance(item, dict): continue
+        cid, name, desc = str(item.get("id") or "").strip(), sanitize(item.get("name"), MAX_NAME), sanitize(item.get("desc"))
+        if cid and name and desc:
+            custom.append({"id":cid,"name":name,"desc":desc,"created_at":item.get("created_at") or 0})
+    current = state.get("current") if isinstance(state.get("current"), dict) else {"type":"preset","key":DEFAULT_KEY}
+    return {"current":current,"custom":custom}
+
+async def save_state(uid, state):
+    await db.set_setting(uid, SETTING_KEY, json.dumps(state, ensure_ascii=False, separators=(",",":")))
+
+def find_preset(text):
+    n = _key(text)
+    for k, p in PRESETS.items():
+        if n and n in (_key(k), _key(p["name"])): return k
+    return None
+
+def find_custom(state, text):
+    n = _key(text)
+    for c in state.get("custom", []):
+        if n in (_key(c["id"]), _key(c["name"])): return c
+    return None
+
+def resolve_state(state):
+    cur = state.get("current") or {}
+    if cur.get("type") == "inline":
+        d = sanitize(cur.get("desc"))
+        if d: return {"label":"Tự chọn","desc":d,"source":"inline","key":None,"id":None}
+    if cur.get("type") == "custom":
+        cid = str(cur.get("id") or "")
+        for c in state.get("custom", []):
+            if c["id"] == cid: return {"label":c["name"],"desc":c["desc"],"source":"custom","key":None,"id":cid}
+    key = cur.get("key") if cur.get("key") in PRESETS else DEFAULT_KEY
+    p = PRESETS[key]
+    return {"label":p["name"],"desc":p["desc"],"source":"preset","key":key,"id":None}
+
+async def get_current(uid): return resolve_state(await get_state(uid))
+
+async def set_preset(uid, key, allow_locked=False):
+    p = PRESETS.get(key)
+    if not p: return "Preset không tồn tại.", ""
+    if p.get("locked") and not allow_locked: return "Preset này đang khóa.", ""
+    s = await get_state(uid); s["current"] = {"type":"preset","key":key}; await save_state(uid,s)
+    return None, p["name"]
+
+async def set_custom(uid, cid):
+    s = await get_state(uid)
+    if any(c["id"] == cid for c in s["custom"]):
+        s["current"] = {"type":"custom","id":cid}; await save_state(uid,s); return None
+    return "Không tìm thấy preset tự chọn."
+
+async def set_inline(uid, desc):
+    desc = sanitize(desc)
+    if not desc: return "Mô tả trang phục trống."
+    s = await get_state(uid); s["current"] = {"type":"inline","desc":desc}; await save_state(uid,s)
+    return None
+
+async def add_custom(uid, name, desc):
+    name, desc = sanitize(name, MAX_NAME), sanitize(desc)
+    if not name or not desc: return "Tên và mô tả không được trống.", ""
+    s = await get_state(uid)
+    if len(s["custom"]) >= MAX_CUSTOM: return f"Tủ đồ đã đủ {MAX_CUSTOM} preset, xoá bớt trước nhé.", ""
+    if any(_key(c["name"]) == _key(name) for c in s["custom"]): return "Tên preset này đã có rồi.", ""
+    cid = uuid.uuid4().hex[:8]
+    s["custom"].append({"id":cid,"name":name,"desc":desc,"created_at":int(time.time())})
+    s["current"] = {"type":"custom","id":cid}; await save_state(uid,s)
+    return None, cid
+
+async def edit_custom(uid, cid, name, desc):
+    name, desc = sanitize(name, MAX_NAME), sanitize(desc)
+    if not name or not desc: return "Tên và mô tả không được trống."
+    s = await get_state(uid)
+    for c in s["custom"]:
+        if c["id"] == cid:
+            if any(x["id"] != cid and _key(x["name"]) == _key(name) for x in s["custom"]): return "Tên preset này đã có rồi."
+            c["name"], c["desc"] = name, desc; await save_state(uid,s); return None
+    return "Không tìm thấy preset tự chọn."
+
+async def delete_custom(uid, cid):
+    s = await get_state(uid); before = len(s["custom"])
+    s["custom"] = [c for c in s["custom"] if c["id"] != cid]
+    if len(s["custom"]) == before: return "Không tìm thấy preset tự chọn."
+    if (s.get("current") or {}).get("id") == cid: s["current"] = {"type":"preset","key":DEFAULT_KEY}
+    await save_state(uid,s); return None
+
+async def reset(uid):
+    s = await get_state(uid); s["current"] = {"type":"preset","key":DEFAULT_KEY}; await save_state(uid,s)
+
+async def build_prompt_block(uid):
+    c = await get_current(uid)
+    return "<outfit>\nTrang phục hiện tại: " + c["label"] + "\nMô tả: " + c["desc"] + "\n</outfit>"
+
+async def _auto_name(state):
+    used = {_key(c["name"]) for c in state["custom"]}; n = 1
+    while _key(f"Tự chọn {n}") in used: n += 1
+    return f"Tự chọn {n}"
+
+async def quick_set(uid, desc):
+    desc = sanitize(desc)
+    if not desc: return "Sensei chưa nhập mô tả trang phục."
+    s = await get_state(uid)
+    for c in s["custom"]:
+        if c["desc"] == desc:
+            s["current"] = {"type":"custom","id":c["id"]}; await save_state(uid,s); return f"Đã mặc lại **{c['name']}**."
+    if len(s["custom"]) >= MAX_CUSTOM:
+        await set_inline(uid, desc); return "Đã đổi trang phục tạm (tủ đồ đã đầy, chưa lưu preset)."
+    name = await _auto_name(s); err, _ = await add_custom(uid, name, desc)
+    return err or f"Đã lưu và mặc **{name}**."
+
+async def tool_set_outfit(uid, args):
+    now = time.time()
+    if now - _tool_last.get(uid, 0) < 20: return "Vừa đổi trang phục xong, đừng đổi liên tục."
+    preset, desc = str(args.get("preset") or "").strip(), str(args.get("description") or "").strip()
+    if preset:
+        key = find_preset(preset)
+        if not key: return "Preset không hợp lệ."
+        err, name = await set_preset(uid, key)
+        if err: return err
+        _tool_last[uid] = now; return f"Đã đổi sang {name}."
+    if desc:
+        err = await set_inline(uid, desc)
+        if err: return err
+        _tool_last[uid] = now; return "Đã đổi trang phục theo mô tả."
+    return "Cần preset hoặc description."
+
+async def _owner_ok(it, uid):
+    if it.user.id != uid:
+        await it.response.send_message("Tủ đồ này không phải của bạn nha.", ephemeral=True); return False
+    return True
+
+def _public_desc(desc, lust):
+    """An phan ben trong: khoi panel khi Lust nen < 4 (easter egg)."""
+    if int(lust or 0) >= 4:
+        return desc
+    i = desc.find("bên trong:")
+    return desc[:i].rstrip("; ").rstrip() if i >= 0 else desc
+
+def _panel_embed(state, lust=0):
+    c = resolve_state(state)
+    e = discord.Embed(title="🎀 Tủ đồ của Hoshino", description=f"**Đang mặc:** {c['label']}\n{_public_desc(c['desc'], lust)}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn.", color=0xE88BB5)
+    e.set_footer(text=f"Preset tự chọn: {len(state.get('custom', []))}/{MAX_CUSTOM}")
+    return e
+
+async def _refresh_panel(it, panel, uid):
+    s = await get_state(uid); v = OutfitView(uid, s); v.message = panel
+    await panel.edit(embed=_panel_embed(s, await db.get_lust_level(uid)), view=v)
+
+class OutfitSelect(discord.ui.Select):
+    def __init__(self, uid, state):
+        self.uid = uid; c = resolve_state(state); opts = []
+        for k, p in PRESETS.items():
+            if p.get("locked"): continue
+            opts.append(discord.SelectOption(label=p["name"][:100], value="p:"+k, description=p["desc"][:100], default=c["source"]=="preset" and c["key"]==k))
+        for x in state.get("custom", []):
+            opts.append(discord.SelectOption(label=("✏️ "+x["name"])[:100], value="c:"+x["id"], description=x["desc"][:100], default=c["source"]=="custom" and c["id"]==x["id"]))
+        super().__init__(placeholder="Chọn trang phục...", options=opts[:MAX_SELECT], row=0)
+    async def callback(self, it):
+        if not await _owner_ok(it, self.uid): return
+        v = self.values[0]
+        err = (await set_preset(self.uid, v[2:]))[0] if v.startswith("p:") else await set_custom(self.uid, v[2:])
+        if err: await it.response.send_message(err, ephemeral=True); return
+        await self.view._refresh(it)
+
+class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
+    name = discord.ui.TextInput(label="Tên preset", placeholder="VD: Đồ đi học", max_length=MAX_NAME)
+    desc = discord.ui.TextInput(label="Mô tả trang phục", style=discord.TextStyle.paragraph, placeholder="Tóc, áo, váy, phụ kiện...", max_length=MAX_DESC)
+    def __init__(self, view): super().__init__(); self.panel = view
+    async def on_submit(self, it):
+        if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
+        await it.response.defer(); err, _ = await add_custom(self.panel.uid, str(self.name), str(self.desc))
+        if err: await it.followup.send(err, ephemeral=True); return
+        await _refresh_panel(it, self.panel.message, self.panel.uid)
+
+class EditOutfitModal(discord.ui.Modal, title="Sửa preset trang phục"):
+    name = discord.ui.TextInput(label="Tên preset", max_length=MAX_NAME)
+    desc = discord.ui.TextInput(label="Mô tả trang phục", style=discord.TextStyle.paragraph, max_length=MAX_DESC)
+    def __init__(self, view, item):
+        super().__init__(); self.panel = view; self.cid = item["id"]; self.name.default = item["name"]; self.desc.default = item["desc"]
+    async def on_submit(self, it):
+        if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
+        await it.response.defer(); err = await edit_custom(self.panel.uid, self.cid, str(self.name), str(self.desc))
+        if err: await it.followup.send(err, ephemeral=True); return
+        await _refresh_panel(it, self.panel.message, self.panel.uid)
+
+class ConfirmDeleteView(discord.ui.View):
+    def __init__(self, panel, cid): super().__init__(timeout=60); self.panel, self.cid = panel, cid
+    @discord.ui.button(label="Xoá luôn", style=discord.ButtonStyle.danger)
+    async def yes(self, it, button):
+        if not await _owner_ok(it, self.panel.uid): return
+        await it.response.defer(); err = await delete_custom(self.panel.uid, self.cid)
+        if err: await it.followup.send(err, ephemeral=True); return
+        await it.edit_original_response(content="Đã xoá preset.", embed=None, view=None)
+        await _refresh_panel(it, self.panel.message, self.panel.uid)
+    @discord.ui.button(label="Thôi", style=discord.ButtonStyle.secondary)
+    async def no(self, it, button):
+        if not await _owner_ok(it, self.panel.uid): return
+        await it.response.edit_message(content="Đã huỷ.", embed=None, view=None)
+
+class OutfitView(discord.ui.View):
+    def __init__(self, uid, state):
+        super().__init__(timeout=180); self.uid = uid; self.message = None; self.add_item(OutfitSelect(uid, state))
+        for label, emoji, style, cb in (("Thêm","➕",discord.ButtonStyle.success,self._add),("Sửa","✏️",discord.ButtonStyle.primary,self._edit),("Xoá","🗑️",discord.ButtonStyle.danger,self._delete),("Reset","↩️",discord.ButtonStyle.secondary,self._reset),("Đóng","✖️",discord.ButtonStyle.secondary,self._close)):
+            b = discord.ui.Button(label=label, emoji=emoji, style=style); b.callback = cb; self.add_item(b)
+    async def _refresh(self, it):
+        s = await get_state(self.uid); v = OutfitView(self.uid, s); v.message = it.message
+        await it.response.edit_message(embed=_panel_embed(s, await db.get_lust_level(self.uid)), view=v)
+    async def _add(self, it):
+        if await _owner_ok(it, self.uid): await it.response.send_modal(AddOutfitModal(self))
+    async def _edit(self, it):
+        if not await _owner_ok(it, self.uid): return
+        s = await get_state(self.uid); c = resolve_state(s)
+        if c["source"] != "custom": await it.response.send_message("Preset gốc không sửa được. Bấm **Thêm** để tạo bản sao nhé.", ephemeral=True); return
+        item = next((x for x in s["custom"] if x["id"] == c["id"]), None)
+        if not item: await it.response.send_message("Không tìm thấy preset.", ephemeral=True); return
+        await it.response.send_modal(EditOutfitModal(self, item))
+    async def _delete(self, it):
+        if not await _owner_ok(it, self.uid): return
+        c = resolve_state(await get_state(self.uid))
+        if c["source"] != "custom": await it.response.send_message("Chỉ xoá được preset tự chọn của bạn thôi.", ephemeral=True); return
+        await it.response.send_message(f"Xoá preset **{c['label']}**?", view=ConfirmDeleteView(self, c["id"]), ephemeral=True)
+    async def _reset(self, it):
+        if not await _owner_ok(it, self.uid): return
+        await reset(self.uid); await self._refresh(it)
+    async def _close(self, it):
+        if await _owner_ok(it, self.uid): await it.response.edit_message(view=None)
+
+async def send_panel(message):
+    s = await get_state(message.author.id); v = OutfitView(message.author.id, s)
+    v.message = await message.channel.send(embed=_panel_embed(s, await db.get_lust_level(message.author.id)), view=v)
+
+async def handle(message, arg):
+    arg = (arg or "").strip(); low = arg.lower(); uid = message.author.id
+    if not arg or low in ("menu","list","panel"): await send_panel(message); return
+    if low == "reset": await reset(uid); await message.channel.send("Đã quay lại đồng phục Abydos mặc định."); return
+    if low.startswith("set "): await message.channel.send(await quick_set(uid, arg[4:])); return
+    key = find_preset(arg)
+    if key:
+        err, name = await set_preset(uid, key); await message.channel.send(err or f"Đã đổi sang **{name}**."); return
+    item = find_custom(await get_state(uid), arg)
+    if item:
+        err = await set_custom(uid, item["id"]); await message.channel.send(err or f"Đã đổi sang **{item['name']}**."); return
+    await message.channel.send("Không rõ preset. Dùng '!outfit' để mở tủ đồ, hoặc '!outfit set <mô tả>' để mặc đồ tự chọn.")

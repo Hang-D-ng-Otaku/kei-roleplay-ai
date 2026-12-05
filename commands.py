@@ -4,6 +4,7 @@ import discord
 
 import config
 import gifts
+import outfits
 import identity as identity_mod
 import endpoint_profiles
 import model_settings
@@ -86,6 +87,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Hoshino (dropdown, `gift <món>` hoặc quà tự chọn)
+`{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn
 `{config.BOT_PREFIX} help` - Xem lại danh sách lệnh này
 
 """
@@ -645,6 +647,11 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
     if lowered == "gift" or lowered.startswith("gift "):
         arg = user_text.strip()[4:].strip()
         await gifts.handle(message, arg)
+        return True
+
+    if lowered == "outfit" or lowered.startswith("outfit "):
+        arg = user_text.strip()[6:].strip()
+        await outfits.handle(message, arg)
         return True
 
     if lowered == "help":

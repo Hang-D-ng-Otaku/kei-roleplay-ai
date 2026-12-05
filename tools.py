@@ -4,6 +4,7 @@ import re
 import aiohttp
 
 import config
+import outfits
 from client import db
 from logger import logger
 from wiki_tool import WIKI_TOOL_SCHEMA, tool_read_wiki
@@ -191,6 +192,28 @@ TOOLS_SCHEMA = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_outfit",
+            "description": "Đổi trang phục hiện tại của Hoshino khi Sensei yêu cầu hoặc đổi cảnh rõ ràng.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "preset": {
+                        "type": "string",
+                        "enum": ["abydos", "swimsuit", "armed", "first_year", "sleep"],
+                        "description": "Preset có sẵn.",
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "Mô tả trang phục tự chọn nếu không dùng preset.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
     WIKI_TOOL_SCHEMA,
 ]
 
@@ -241,6 +264,8 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         return f"Đã cập nhật ghi nhớ.\n\nGhi nhớ hiện tại:\n{new_memory or '(trống)'}"
     if name == "increase_output_tokens":
         return "Đã tăng giới hạn output cho lượt kế tiếp."
+    if name == "set_outfit":
+        return await outfits.tool_set_outfit(author_id, args)
     if name == "read_wiki":
         return await tool_read_wiki(args.get("file", ""))
     if name == "search_history":
