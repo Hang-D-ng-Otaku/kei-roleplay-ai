@@ -145,21 +145,46 @@ async def quick_set(uid, desc):
     name = await _auto_name(s); err, _ = await add_custom(uid, name, desc)
     return err or f"Đã lưu và mặc **{name}**."
 
+async def available_outfits(uid):
+    """Enum trang phuc cho tool cua model (preset + preset tu chon), cap nhat realtime."""
+    state = await get_state(uid)
+    return [*PRESETS.keys(), *(c["name"] for c in state["custom"])]
+
 async def tool_set_outfit(uid, args):
     now = time.time()
     if now - _tool_last.get(uid, 0) < 20: return "Vừa đổi trang phục xong, đừng đổi liên tục."
-    preset, desc = str(args.get("preset") or "").strip(), str(args.get("description") or "").strip()
-    if preset:
-        key = find_preset(preset)
-        if not key: return "Preset không hợp lệ."
-        err, name = await set_preset(uid, key)
+    outfit = str(args.get("outfit") or "").strip()
+    name, desc = sanitize(args.get("name"), MAX_NAME), sanitize(args.get("description"))
+
+    if outfit:
+        key = find_preset(outfit)
+        if key:
+            err, label = await set_preset(uid, key)
+            if err: return err
+            _tool_last[uid] = now; return f"Đã đổi sang {label}."
+        item = find_custom(await get_state(uid), outfit)
+        if item:
+            err = await set_custom(uid, item["id"])
+            if err: return err
+            _tool_last[uid] = now; return f"Đã đổi sang {item['name']}."
+        return "Trang phục không có trong danh sách. Dùng đúng giá trị trong enum 'outfit'."
+
+    if not desc: return "Cần 'outfit' để mặc bộ có sẵn, hoặc 'description' để tạo/sửa bộ mới."
+
+    state = await get_state(uid)
+    target = find_custom(state, name) if name else None
+    if not target:
+        same = next((c for c in state["custom"] if c["desc"] == desc), None)
+        if same: target = same
+    if target:
+        err = await edit_custom(uid, target["id"], target["name"], desc)
         if err: return err
-        _tool_last[uid] = now; return f"Đã đổi sang {name}."
-    if desc:
-        err = await set_inline(uid, desc)
-        if err: return err
-        _tool_last[uid] = now; return "Đã đổi trang phục theo mô tả."
-    return "Cần preset hoặc description."
+        _tool_last[uid] = now; return f"Đã cập nhật và mặc lại **{target['name']}**."
+    if name and find_preset(name): return "Tên này trùng preset có sẵn, chọn trong enum 'outfit' thay vì tạo mới."
+    if not name: name = await _auto_name(state)
+    err, _cid = await add_custom(uid, name, desc)
+    if err: return err
+    _tool_last[uid] = now; return f"Đã tạo và mặc **{name}**."
 
 async def _owner_ok(it, uid):
     if it.user.id != uid:

@@ -12,7 +12,7 @@ from client import bot, client_ai, db
 from context import build_messages_from_channel
 from formatting import cut_partial_tag, scan_thought, split_message
 from logger import logger
-from tools import TOOLS_SCHEMA, execute_tool_call
+from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema
 from affection import affection
 import endpoint_profiles
 
@@ -352,6 +352,7 @@ async def call_model(
                 max_tokens=max_output_tokens,
             )
             if use_tools:
+                await refresh_outfit_schema(author.id)
                 create_kwargs.update(tools=TOOLS_SCHEMA, tool_choice="auto", reasoning_effort="minimal")
 
             try:

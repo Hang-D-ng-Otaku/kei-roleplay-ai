@@ -88,6 +88,37 @@ async def tool_search_history(
     return "\n".join(lines)
 
 
+OUTFIT_TOOL_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "set_outfit",
+        "description": "Đổi trang phục Hoshino. 'outfit' là enum các bộ có sẵn (preset + bộ tự chọn của user, cập nhật realtime). Muốn tạo/sửa bộ tự chọn: bỏ trống 'outfit', dùng 'name' + 'description'; nếu 'name' đã có sẽ SỬA bộ đó thay vì tạo trùng.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "outfit": {
+                    "type": "string",
+                    "enum": ["abydos", "swimsuit", "armed", "first_year", "sleep", "tracksuit"],
+                    "description": "Bộ có sẵn để mặc (xem enum).",
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Tên bộ tự chọn khi tạo/sửa. Không dùng khi đã chọn 'outfit'.",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Mô tả bộ tự chọn khi tạo/sửa.",
+                },
+            },
+            "required": [],
+        },
+    },
+}
+
+async def refresh_outfit_schema(uid):
+    """Cập nhật enum 'outfit' theo preset + bộ tự chọn hiện có của user."""
+    OUTFIT_TOOL_SCHEMA["function"]["parameters"]["properties"]["outfit"]["enum"] = await outfits.available_outfits(uid)
+
 TOOLS_SCHEMA = [
     {
         "type": "function",
@@ -192,28 +223,7 @@ TOOLS_SCHEMA = [
             },
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_outfit",
-            "description": "Đổi trang phục hiện tại của Hoshino khi Sensei yêu cầu hoặc đổi cảnh rõ ràng.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "preset": {
-                        "type": "string",
-                        "enum": ["abydos", "swimsuit", "armed", "first_year", "sleep"],
-                        "description": "Preset có sẵn.",
-                    },
-                    "description": {
-                        "type": "string",
-                        "description": "Mô tả trang phục tự chọn nếu không dùng preset.",
-                    },
-                },
-                "required": [],
-            },
-        },
-    },
+    OUTFIT_TOOL_SCHEMA,
     WIKI_TOOL_SCHEMA,
 ]
 
