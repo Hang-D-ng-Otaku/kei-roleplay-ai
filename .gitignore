@@ -20,6 +20,11 @@ venv.bak/
 *.sqlite
 *.sqlite3
 *.log
+
+# Runtime state (không commit)
+message_map.json
+webhook_store.json
+mcss_server_config.json
 /tests/*
 !/tests/test_personalization.py
 
