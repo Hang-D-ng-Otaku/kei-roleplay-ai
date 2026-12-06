@@ -411,11 +411,24 @@ LUST_LEVEL_DESC = {
 LUST_TAG_MAX = 1              # 1 tag chỉ đổi tối đa 1 cấp
 LUST_DAILY_CAP = 2           # tối đa +2 cấp/ngày/user (chống spam)
 LUST_DECAY_PER_DAY = 0.0
-LUST_INTIMACY_PER_LEVEL = 100.0  # điểm dâm để lên 1 cấp
+LUST_CURVE_BASE = 20.0          # ngưỡng parabol: tổng điểm tới cấp n = BASE * n^2
+LUST_INTIMACY_PER_LEVEL = 100.0  # legacy (không còn dùng để tính cấp)
 LUST_CLIMAX_BONUS = 40.0         # điểm thưởng khi climax
 LUST_INTIMACY_MIN_AROUSAL = 10.0 # arousal dưới ngưỡng này coi là "ngọt", không tính điểm
 LUST_SWEET_POINTS = -2.0         # cảnh ngọt/SFW trừ điểm (trong sáng lại)
 LUST_DECAY_DAYS = 30.0           # không thân mật N ngày -> trừ 1 ngưỡng điểm     # 0 = không decay; >0 = mất bấy nhiêu cấp/ngày
+
+
+def lust_total_points(level: int) -> float:
+    """Tổng điểm tích luỹ cần để đạt `level` (parabol, cấp càng cao càng khó)."""
+    level = max(0, min(int(level), LUST_MAX_LEVEL))
+    return float(LUST_CURVE_BASE) * level * level
+
+
+def lust_level_need(level: int) -> float:
+    """Điểm cần thêm để lên `level` từ level-1."""
+    level = max(1, min(int(level), LUST_MAX_LEVEL))
+    return lust_total_points(level) - lust_total_points(level - 1)
 
 # Arousal = hưng phấn TỨC THỜI 0..100, decay theo half-life, reset khi climax.
 AROUSAL_MAX = 100.0

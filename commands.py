@@ -902,10 +902,17 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         parts.append(f"🔥 **Lust nền** — lv{lust_level}/5 · {lust_name}")
         if is_dm:
             _lewd = await affection.get_lewd(message.author.id)
-            _per = float(config.LUST_INTIMACY_PER_LEVEL)
-            _cap = " (MAX)" if lust_level >= int(config.LUST_MAX_LEVEL) else f" → lv{lust_level + 1}"
+            _max_lv = int(config.LUST_MAX_LEVEL)
+            if lust_level >= _max_lv:
+                _need = float(config.lust_level_need(_max_lv))
+                _shown = _need
+                _cap = " (MAX)"
+            else:
+                _need = float(config.lust_level_need(lust_level + 1))
+                _shown = min(_lewd["points"], _need)
+                _cap = f" → lv{lust_level + 1}"
             parts.append(
-                f"💦 **Độ dâm** — {make_bar(_lewd['points'], _per, 10)} {_lewd['points']:.0f}/{_per:.0f}{_cap}"
+                f"💦 **Độ dâm** — {make_bar(_shown, _need, 10)} {_shown:.0f}/{_need:.0f}{_cap}"
             )
             parts.append(f"💗 **Độ nứng** — {arousal_bar} {arousal:.0f}%")
         from affection import experience as experience_mgr, special

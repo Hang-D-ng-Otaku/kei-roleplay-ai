@@ -148,9 +148,25 @@ class Database:
                 ("lust_gained", "ALTER TABLE user_lust ADD COLUMN lust_gained INTEGER NOT NULL DEFAULT 0"),
                 ("lewd_points", "ALTER TABLE user_lust ADD COLUMN lewd_points REAL NOT NULL DEFAULT 0.0"),
                 ("last_intimacy_at", "ALTER TABLE user_lust ADD COLUMN last_intimacy_at TEXT"),
+                ("lewd_curve", "ALTER TABLE user_lust ADD COLUMN lewd_curve INTEGER NOT NULL DEFAULT 0"),
             ):
                 if _col not in _lust_cols:
                     await db.execute(_ddl)
+            if "lewd_curve" not in _lust_cols:
+                # Migrate điểm lẻ kiểu cũ (0..100 mỗi cấp) sang ngưỡng parabol mới,
+                # giữ nguyên % tiến độ trong cấp hiện tại.
+                async with db.execute(
+                    "SELECT user_id, lust_level, lewd_points FROM user_lust"
+                ) as _cur:
+                    _rows = await _cur.fetchall()
+                for _uid, _lv, _pts in _rows:
+                    _lv = max(0, min(int(_lv or 0), int(C.LUST_MAX_LEVEL)))
+                    _need = C.lust_level_need(min(_lv + 1, int(C.LUST_MAX_LEVEL)))
+                    _new = float(_pts or 0.0) / 100.0 * _need
+                    await db.execute(
+                        "UPDATE user_lust SET lewd_points = ?, lewd_curve = 1 WHERE user_id = ?",
+                        (_new, _uid),
+                    )
             await db.execute(
                 """CREATE TABLE IF NOT EXISTS user_experience (
                     user_id INTEGER PRIMARY KEY,
@@ -726,8 +742,10 @@ class Database:
         points = float(points)
         if points == 0:
             return await self.get_lewd(user_id)
-        per = max(1.0, float(getattr(C, "LUST_INTIMACY_PER_LEVEL", 100)))
         max_lv = int(C.LUST_MAX_LEVEL)
+
+        def _need(lv: int) -> float:
+            return max(1.0, float(C.lust_level_need(lv)))
         now = datetime.now(timezone.utc)
         day = now.date().isoformat()
         async with aiosqlite.connect(self.path) as db:
@@ -742,28 +760,28 @@ class Database:
             pts = float(row["lewd_points"] or 0.0) if row else 0.0
             pts += points
             levels = 0
-            while pts >= per and level < max_lv:
+            while level < max_lv and pts >= _need(level + 1):
                 if int(C.LUST_DAILY_CAP) - gained <= 0:
-                    pts = per  # day full, giu san cho ngay mai
+                    pts = _need(level + 1)  # day full, giu san cho ngay mai
                     break
-                pts -= per
+                pts -= _need(level + 1)
                 level += 1
                 gained += 1
                 levels += 1
             while pts < 0 and level > 0:
-                pts += per
+                pts += _need(level)
                 level -= 1
                 levels -= 1
             if pts < 0:
                 pts = 0.0
             if level >= max_lv:
-                pts = min(pts, per)
+                pts = min(pts, _need(max_lv))
             await db.execute(
-                """INSERT INTO user_lust (user_id, lust_level, lust_day, lust_gained, lewd_points, last_intimacy_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                """INSERT INTO user_lust (user_id, lust_level, lust_day, lust_gained, lewd_points, last_intimacy_at, lewd_curve, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, 1, ?)
                    ON CONFLICT(user_id) DO UPDATE SET lust_level=excluded.lust_level,
                        lust_day=excluded.lust_day, lust_gained=excluded.lust_gained,
-                       lewd_points=excluded.lewd_points,
+                       lewd_points=excluded.lewd_points, lewd_curve=1,
                        last_intimacy_at=COALESCE(excluded.last_intimacy_at, user_lust.last_intimacy_at),
                        updated_at=excluded.updated_at""",
                 (user_id, level, day, gained, pts,
@@ -781,7 +799,8 @@ class Database:
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
             async with db.execute(
-                "SELECT last_intimacy_at FROM user_lust WHERE user_id = ?", (user_id,)
+                "SELECT last_intimacy_at, lust_level FROM user_lust WHERE user_id = ?",
+                (user_id,),
             ) as cur:
                 row = await cur.fetchone()
         if row is None:
@@ -803,7 +822,9 @@ class Database:
         cycles = int((now - last).total_seconds() // (days * 86400))
         if cycles < 1:
             return
-        await self.add_lewd(user_id, -cycles * float(getattr(C, "LUST_INTIMACY_PER_LEVEL", 100)))
+        _lv = int(row["lust_level"] or 0)
+        _penalty = float(C.lust_level_need(max(1, _lv)))
+        await self.add_lewd(user_id, -cycles * _penalty)
         async with aiosqlite.connect(self.path) as db:
             await db.execute(
                 "UPDATE user_lust SET last_intimacy_at = ? WHERE user_id = ?",
