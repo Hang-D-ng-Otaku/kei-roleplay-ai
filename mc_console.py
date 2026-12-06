@@ -1,5 +1,7 @@
 import asyncio
+import os
 import shlex
+import sys
 import time
 from datetime import datetime
 
@@ -23,13 +25,32 @@ def print_fake_mc_done_log():
     print(f"[{datetime.now().strftime('%H:%M:%S')} INFO]: Done ({elapsed}s)!", flush=True)
 
 
-def console_command_listener(loop: asyncio.AbstractEventLoop):
+def _stdin_lines():
+    """Đọc stdin ở mức fd, không dùng input()/BufferedReader.
+
+    input() giữ lock của BufferedReader; nếu thread daemon còn kẹt trong đó lúc
+    interpreter shutdown sẽ gây "_enter_buffered_busy". os.read() không giữ lock.
+    """
+    try:
+        fd = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        return
+    buf = b""
     while True:
         try:
-            line = input()
-        except (EOFError, OSError):
-            break
+            chunk = os.read(fd, 4096)
+        except (OSError, ValueError):
+            return
+        if not chunk:
+            return
+        buf += chunk
+        while b"\n" in buf:
+            raw_line, buf = buf.split(b"\n", 1)
+            yield raw_line.decode("utf-8", "replace").rstrip("\r")
 
+
+def console_command_listener(loop: asyncio.AbstractEventLoop):
+    for line in _stdin_lines():
         raw = line.strip()
         cmd = raw.lower()
         if not cmd:

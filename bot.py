@@ -95,7 +95,9 @@ async def main():
                 if val:
                     flags |= val
             subprocess.Popen(argv, creationflags=flags, close_fds=True)
-            sys.exit(0)
+            # Thoát thẳng, bỏ qua interpreter finalization để tránh lỗi
+            # "_enter_buffered_busy" do daemon thread còn giữ stdin lúc restart.
+            os._exit(0)
         os.execv(sys.executable, argv)
 
 
