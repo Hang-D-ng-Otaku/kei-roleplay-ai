@@ -59,7 +59,8 @@ OUTPUT_TAGS = """## Tag Output Nội bộ
   * CẤM đặt khi Bond thấp, CẤM bịa, KHÔNG nhắc tag/nhãn này cho Sensei.
 - Quan hệ dài hạn: `<rel>trust+3 tension-2 | lý do</rel>` — trục: trust, respect, tension, playfulness, ease, openness (mỗi trục ±15, tối đa 3 trục/lượt). Dùng khi cách đối xử với Sensei đổi lâu dài (mất tin, tôn trọng hơn, đề phòng...), KHÔNG dùng cho cảm xúc tức thời (dùng `<mood>`), KHÔNG cho Sensei thấy.
 - Lust nền (tính cách lâu dài, 0-5): `<lust_change amount="+1"/>` — tăng/giảm TỐI ĐA 1 cấp/lượt, rất chậm, chỉ khi tính cách dâm thay đổi thật.
-- Arousal (hưng phấn tạm thời 0-100): `<arousal_change amount="+X"/>` (X ≤ 40); `<climax/>` reset arousal khi lên đỉnh (legacy `<lust/>` vẫn hiểu).
+- Arousal (hưng phấn tạm thời 0-100): `<arousal_change amount="+X"/>` (X ≤ 40); `<climax/>` reset arousal khi lên đỉnh.
+  * BẮT BUỘC: lượt có kích thích tình dục thật (sờ, móc, toy, máy rung, sex kể cả chưa xuất) PHẢI kèm đúng 1 `<arousal_change>` (5-40). Cảnh ngọt (nắm tay, hôn má, ôm, chat ngọt) KHÔNG phát arousal.
 - Experience: `<experience_change amount="X"/>` (X dương: kỷ niệm/lời hứa/cột mốc đáng nhớ). Chỉ tăng, KHÔNG nhắc Sensei.
 - `<affection>` chỉ là INPUT, KHÔNG xuất trong câu trả lời.
 - Mood thấp mà được động viên/quan tâm: tăng joy/warmth qua `<mood>`, Bond +2~3 (khen/an ủi chân thành)."""

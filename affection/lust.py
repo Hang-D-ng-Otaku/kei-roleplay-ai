@@ -72,6 +72,7 @@ class LustManager:
     # Lust (persistent level)
 
     async def get_lust_level(self, user_id: int) -> int:
+        await db.decay_lewd(user_id)
         return await db.get_lust_level(user_id)
 
     async def add_lust_level(self, user_id: int, delta: int) -> int:

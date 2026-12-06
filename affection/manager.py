@@ -380,6 +380,13 @@ class AffectionManager:
     async def add_lust_level(self, user_id: int, delta: int) -> int:
         return await _lust.add_lust_level(user_id, delta)
 
+    async def get_lewd(self, user_id: int) -> dict:
+        await _lust.get_lust_level(user_id)  # áp decay
+        return await db.get_lewd(user_id)
+
+    async def add_lewd(self, user_id: int, points: float) -> dict:
+        return await db.add_lewd(user_id, points)
+
     def get_lust_label(self, level: int) -> str:
         return _lust.lust_name(level)
 

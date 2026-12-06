@@ -733,7 +733,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "reasoning":
-        row = await db.get_last_reasoning(message.channel.id)
+        row = await db.get_last_reasoning(message.channel.id, message.author.id)
         if not row:
             await message.channel.send("Chưa có reasoning nào được lưu ở kênh này (model có thể không hỗ trợ, hoặc chưa trả lời lần nào).")
         else:
@@ -829,7 +829,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             lines.append("😴 Đang ngủ")
         if is_dm:
             arousal = await affection.get_arousal(message.author.id)
-            lines.append(f"💗 **Arousal** — {make_bar(arousal, 100.0, 10)} {arousal:.0f}/100")
+            lines.append(f"💗 **Độ nứng** — {make_bar(arousal, 100.0, 10)} {arousal:.0f}/100")
         await message.channel.send("\n".join(lines))
         return True
 
@@ -880,8 +880,14 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             parts.append("↔️ **Quan hệ:** " + ", ".join(
                 f"{_REL_AXIS_VI.get(a, a)} {_REL_WORD_VI.get(w, w)}" for a, w in rel_axes))
         parts.append(f"🔥 **Lust nền** — lv{lust_level}/5 · {lust_name}")
-        if arousal > 0:
-            parts.append(f"💗 **Arousal** — {arousal_bar} {arousal:.0f}%")
+        if is_dm:
+            _lewd = await affection.get_lewd(message.author.id)
+            _per = float(config.LUST_INTIMACY_PER_LEVEL)
+            _cap = " (MAX)" if lust_level >= int(config.LUST_MAX_LEVEL) else f" → lv{lust_level + 1}"
+            parts.append(
+                f"💦 **Độ dâm** — {make_bar(_lewd['points'], _per, 10)} {_lewd['points']:.0f}/{_per:.0f}{_cap}"
+            )
+            parts.append(f"💗 **Độ nứng** — {arousal_bar} {arousal:.0f}%")
         from affection import experience as experience_mgr, special
         if exp > 0:
             exp_label, exp_desc = experience_mgr.get_experience_label(exp)

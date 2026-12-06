@@ -36,6 +36,8 @@ def build(stats):
     if not stats:
         return ""
     parts = []
+    if stats.get("lust"):
+        parts.append(f"🔥 Lust {_fmt(int(stats['lust']))}")
     bond = stats.get("bond")
     if bond is not None and abs(float(bond)) >= _TINY:
         parts.append(f"❤️ Bond {_fmt(round(float(bond), 2))}")
@@ -57,8 +59,6 @@ def build(stats):
     arousal = stats.get("arousal")
     if arousal is not None and abs(float(arousal)) >= _TINY:
         parts.append(f"🥵 Arousal {_fmt(round(float(arousal), 2))}")
-    if stats.get("lust"):
-        parts.append(f"🔥 Lust lv. {int(stats['lust']):+d}")
     if shocked:
         parts.append(f"😱 Shocked: {shocked}")
     return PREFIX + " · ".join(parts) if parts else ""

@@ -116,7 +116,7 @@ DAILY_SUMMARY_MAX_TOKENS = 149
 
 BOT_PREFIX = "!hoshino"
 MAX_TOOL_ITER = 4
-MAX_OUTPUT_TOKENS_DEFAULT = 2048
+MAX_OUTPUT_TOKENS_DEFAULT = 8192
 MAX_OUTPUT_TOKENS_LIMIT = 16384
 
 # Retry cho lỗi tạm thời của provider (502/503/504, 429, mất kết nối...).
@@ -299,7 +299,7 @@ EMO_BASELINE = {
 }
 EMO_HALFLIFE = {
     "joy": 40 * 60, "warmth": 90 * 60, "excitement": 20 * 60, "sadness": 120 * 60, "anger": 60 * 60,
-    "anxiety": 45 * 60, "surprise": 60, "fatigue": 180 * 60, "curiosity": 30 * 60,
+    "anxiety": 45 * 60, "surprise": 60, "fatigue": 90 * 60, "curiosity": 30 * 60,
 }
 VALENCE_WEIGHTS = {
     "joy": 1.0, "warmth": 0.7, "excitement": 0.5, "curiosity": 0.2,
@@ -366,10 +366,10 @@ FATIGUE_RISE_HALFLIFE = 45 * 60
 FATIGUE_SLEEP_HALFLIFE = 30 * 60
 FATIGUE_ACTIVITY_WINDOW = 1800.0
 FATIGUE_ACTIVITY_FULL = 60
-FATIGUE_ACTIVITY_MAX = 0.30
-FATIGUE_NIGHT_BONUS = 0.30
-FATIGUE_LATE_BONUS = 0.10
-FATIGUE_WAKE_BUMP = 0.15
+FATIGUE_ACTIVITY_MAX = 0.10
+FATIGUE_NIGHT_BONUS = 0.15
+FATIGUE_LATE_BONUS = 0.05
+FATIGUE_WAKE_BUMP = 0.05
 SLEEP_JOY_REGEN_PER_TICK = 0.001
 SLEEP_JOY_CAP = 0.45
 
@@ -410,7 +410,12 @@ LUST_LEVEL_DESC = {
 }
 LUST_TAG_MAX = 1              # 1 tag chỉ đổi tối đa 1 cấp
 LUST_DAILY_CAP = 2           # tối đa +2 cấp/ngày/user (chống spam)
-LUST_DECAY_PER_DAY = 0.0     # 0 = không decay; >0 = mất bấy nhiêu cấp/ngày
+LUST_DECAY_PER_DAY = 0.0
+LUST_INTIMACY_PER_LEVEL = 100.0  # điểm dâm để lên 1 cấp
+LUST_CLIMAX_BONUS = 40.0         # điểm thưởng khi climax
+LUST_INTIMACY_MIN_AROUSAL = 10.0 # arousal dưới ngưỡng này coi là "ngọt", không tính điểm
+LUST_SWEET_POINTS = -2.0         # cảnh ngọt/SFW trừ điểm (trong sáng lại)
+LUST_DECAY_DAYS = 30.0           # không thân mật N ngày -> trừ 1 ngưỡng điểm     # 0 = không decay; >0 = mất bấy nhiêu cấp/ngày
 
 # Arousal = hưng phấn TỨC THỜI 0..100, decay theo half-life, reset khi climax.
 AROUSAL_MAX = 100.0

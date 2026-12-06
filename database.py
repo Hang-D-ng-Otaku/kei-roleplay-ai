@@ -1,7 +1,7 @@
 import asyncio
 import math
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import aiosqlite
 
@@ -146,6 +146,8 @@ class Database:
                 ("lust_level", "ALTER TABLE user_lust ADD COLUMN lust_level INTEGER NOT NULL DEFAULT 0"),
                 ("lust_day", "ALTER TABLE user_lust ADD COLUMN lust_day TEXT"),
                 ("lust_gained", "ALTER TABLE user_lust ADD COLUMN lust_gained INTEGER NOT NULL DEFAULT 0"),
+                ("lewd_points", "ALTER TABLE user_lust ADD COLUMN lewd_points REAL NOT NULL DEFAULT 0.0"),
+                ("last_intimacy_at", "ALTER TABLE user_lust ADD COLUMN last_intimacy_at TEXT"),
             ):
                 if _col not in _lust_cols:
                     await db.execute(_ddl)
@@ -364,13 +366,16 @@ class Database:
             )
             await db.commit()
 
-    async def get_last_reasoning(self, channel_id: int):
+    async def get_last_reasoning(self, channel_id: int, user_id: int | None = None):
+        sql = "SELECT reasoning, created_at FROM reasoning_log WHERE channel_id = ?"
+        params = [channel_id]
+        if user_id is not None:
+            sql += " AND user_id = ?"
+            params.append(user_id)
+        sql += " ORDER BY id DESC LIMIT 1"
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
-            async with db.execute(
-                "SELECT reasoning, created_at FROM reasoning_log WHERE channel_id = ? ORDER BY id DESC LIMIT 1",
-                (channel_id,),
-            ) as cur:
+            async with db.execute(sql, tuple(params)) as cur:
                 return await cur.fetchone()
 
     async def add_global_history(self, user_id: int, role: str, content: str, channel_id: int = None, channel_name: str = None, guild_id: int = None, guild_name: str = None, keep: int = 60):
@@ -702,6 +707,109 @@ class Database:
             )
             await db.commit()
         return new_level
+
+    async def get_lewd(self, user_id: int) -> dict:
+        """Tra ve {'level': int, 'points': float} diem dam hien tai."""
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT lust_level, lewd_points FROM user_lust WHERE user_id = ?", (user_id,)
+            ) as cur:
+                row = await cur.fetchone()
+        return {
+            "level": int(row["lust_level"] or 0) if row else 0,
+            "points": float(row["lewd_points"] or 0.0) if row else 0.0,
+        }
+
+    async def add_lewd(self, user_id: int, points: float) -> dict:
+        """Cong/tru diem dam. Du nguong -> +Lust (daily cap); tut duoi 0 -> -Lust."""
+        points = float(points)
+        if points == 0:
+            return await self.get_lewd(user_id)
+        per = max(1.0, float(getattr(C, "LUST_INTIMACY_PER_LEVEL", 100)))
+        max_lv = int(C.LUST_MAX_LEVEL)
+        now = datetime.now(timezone.utc)
+        day = now.date().isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT lust_level, lust_day, lust_gained, lewd_points FROM user_lust WHERE user_id = ?",
+                (user_id,),
+            ) as cur:
+                row = await cur.fetchone()
+            level = int(row["lust_level"] or 0) if row else 0
+            gained = int(row["lust_gained"] or 0) if row and row["lust_day"] == day else 0
+            pts = float(row["lewd_points"] or 0.0) if row else 0.0
+            pts += points
+            levels = 0
+            while pts >= per and level < max_lv:
+                if int(C.LUST_DAILY_CAP) - gained <= 0:
+                    pts = per  # day full, giu san cho ngay mai
+                    break
+                pts -= per
+                level += 1
+                gained += 1
+                levels += 1
+            while pts < 0 and level > 0:
+                pts += per
+                level -= 1
+                levels -= 1
+            if pts < 0:
+                pts = 0.0
+            if level >= max_lv:
+                pts = min(pts, per)
+            await db.execute(
+                """INSERT INTO user_lust (user_id, lust_level, lust_day, lust_gained, lewd_points, last_intimacy_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(user_id) DO UPDATE SET lust_level=excluded.lust_level,
+                       lust_day=excluded.lust_day, lust_gained=excluded.lust_gained,
+                       lewd_points=excluded.lewd_points,
+                       last_intimacy_at=COALESCE(excluded.last_intimacy_at, user_lust.last_intimacy_at),
+                       updated_at=excluded.updated_at""",
+                (user_id, level, day, gained, pts,
+                 now.isoformat() if points > 0 else None, now.isoformat()),
+            )
+            await db.commit()
+        return {"level": level, "points": pts, "levels": levels}
+
+    async def decay_lewd(self, user_id: int):
+        """Khong than mat >= LUST_DECAY_DAYS ngay -> tru mot nguong moi chu ky (ve trang)."""
+        days = float(getattr(C, "LUST_DECAY_DAYS", 30) or 0)
+        if days <= 0:
+            return
+        now = datetime.now(timezone.utc)
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT last_intimacy_at FROM user_lust WHERE user_id = ?", (user_id,)
+            ) as cur:
+                row = await cur.fetchone()
+        if row is None:
+            return
+        if not row["last_intimacy_at"]:
+            async with aiosqlite.connect(self.path) as db:
+                await db.execute(
+                    "UPDATE user_lust SET last_intimacy_at = ? WHERE user_id = ?",
+                    (now.isoformat(), user_id),
+                )
+                await db.commit()
+            return
+        try:
+            last = datetime.fromisoformat(row["last_intimacy_at"])
+        except ValueError:
+            return
+        if last.tzinfo is None:
+            last = last.replace(tzinfo=timezone.utc)
+        cycles = int((now - last).total_seconds() // (days * 86400))
+        if cycles < 1:
+            return
+        await self.add_lewd(user_id, -cycles * float(getattr(C, "LUST_INTIMACY_PER_LEVEL", 100)))
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "UPDATE user_lust SET last_intimacy_at = ? WHERE user_id = ?",
+                ((last + timedelta(days=days * cycles)).isoformat(), user_id),
+            )
+            await db.commit()
 
     async def clear_lust(self, user_id: int):
         """Clear all lust/arousal data for a user."""

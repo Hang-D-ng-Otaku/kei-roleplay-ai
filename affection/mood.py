@@ -627,7 +627,7 @@ def _fatigue_target(now: float, sleeping: bool) -> float:
     while _msg_times and now - _msg_times[0] > C.FATIGUE_ACTIVITY_WINDOW:
         _msg_times.popleft()
     act = min(C.FATIGUE_ACTIVITY_MAX, C.FATIGUE_ACTIVITY_MAX * len(_msg_times) / C.FATIGUE_ACTIVITY_FULL)
-    return min(0.9, C.EMO_BASELINE["fatigue"] + night + act)
+    return min(0.55, C.EMO_BASELINE["fatigue"] + night + act)
 
 
 def _read_temp() -> float | None:

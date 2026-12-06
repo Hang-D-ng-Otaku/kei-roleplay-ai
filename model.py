@@ -496,9 +496,22 @@ async def call_model(
                     _stats["lust"] = _stats.get("lust", 0) + lust_tags["lust"]
                     level = await affection.add_lust_level(author.id, lust_tags["lust"])
                     logger.info("[lust] level %+d for user=%s -> lv%d", lust_tags["lust"], author.id, level)
+                # Điểm dâm: thân mật thật thì +, cảnh ngọt th�� trừ; climax thưởng thêm.
+                _lewd = 0.0
+                _min = float(getattr(config, "LUST_INTIMACY_MIN_AROUSAL", 10))
+                if lust_tags["arousal"] >= _min:
+                    _lewd += lust_tags["arousal"]
+                elif not lust_tags["arousal"] and float((_stats.get("mood") or {}).get("warmth") or 0) > 0:
+                    _lewd += float(getattr(config, "LUST_SWEET_POINTS", -2))
                 if lust_tags["climax"]:
                     await affection.reset_arousal(author.id)
                     logger.info("[arousal] reset for user=%s (climax)", author.id)
+                    _lewd += float(getattr(config, "LUST_CLIMAX_BONUS", 40))
+                if _lewd:
+                    _r = await affection.add_lewd(author.id, _lewd)
+                    if _r["levels"]:
+                        _stats["lust"] = _stats.get("lust", 0) + _r["levels"]
+                        logger.info("[lust] lewd=%.0f lv%d (%+d)", _r["points"], _r["level"], _r["levels"])
                 final_reply = affection.strip_lust_tags(final_reply)
 
                 # Experience tags
@@ -549,12 +562,21 @@ async def call_model(
                 # Ngừng "đang gõ" TRƯỚC khi gửi tin nhắn phản hồi cuối cùng, không phải sau.
                 await _stop_typing()
 
+                # Footer tính TRƯỚC khi gửi để nhét vào chunk cuối (tránh edit -> "(edited)").
+                _footer = stats_footer.build(_stats)
+                _footer_pending = bool(_footer and final_reply != IGNORE_REPLY)
+                if _footer_pending:
+                    final_reply = f"{final_reply}\n{_footer}"
+
                 if stream_reply:
                     line_buf += thought_filter.finish()
                     line_buf += control_filter.finish()
                     # Gửi nốt phần dư cuối (dòng không có \n kết thúc).
                     line_buf = strip_speaker_prefix(line_buf)
                     if line_buf.strip() and line_buf.strip() != IGNORE_REPLY:
+                        if _footer_pending:
+                            line_buf = line_buf.rstrip() + "\n" + _footer
+                            _footer_pending = False
                         for part in split_message(line_buf, 1900):
                             if send_state["reply_message"] is not None:
                                 if not await _safe_send(channel, part, send_state["reply_message"], send_state["on_first_send"], send_state):
@@ -567,18 +589,14 @@ async def call_model(
                     # Fallback: nếu suốt quá trình stream chưa gửi được gì (vd model chỉ
                     # trả <think> không đóng thẻ, hoặc nội dung rỗng) thì gửi nguyên câu
                     # trả lời cuối để Sensei không bị bỏ rơi.
-                    _footer = stats_footer.build(_stats)
-                    if _footer and final_reply != IGNORE_REPLY:
-                        final_reply = f"{final_reply}\n{_footer}"
+                    if _footer_pending:
+                        # Chunk cuối rỗng (kết thúc bằng newline): gửi footer thành tin riêng, KHÔNG edit.
                         if sent_any:
                             try:
-                                target = send_state.get("last_message")
-                                if target is not None:
-                                    await target.edit(content=f"{target.content}\n{_footer}")
-                                else:
-                                    await channel.send(_footer)
+                                await channel.send(_footer)
                             except Exception:
                                 logger.warning("Không gửi được footer stats", exc_info=True)
+                        _footer_pending = False
                     if not sent_any and final_reply != IGNORE_REPLY:
                         for part in split_message(final_reply, 1900):
                             if send_state["on_first_send"] is not None:
