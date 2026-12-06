@@ -74,3 +74,4 @@ logs/
 /*_test.py
 /_tmp_*
 /*.bak
+/.t*.py

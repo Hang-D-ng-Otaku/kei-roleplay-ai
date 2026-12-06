@@ -122,8 +122,8 @@ async def build_messages_from_channel(
     system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
     if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
         system_content += (
-            "\n\n[Hành động] Mô tả hành động/cử chỉ ngắn trong *...* (vd *ngáp dài*), "
-            "tối đa 1 cụm mỗi câu, không lạm dụng; lời thoại để ngoài dấu sao."
+            "\n\n[Hành động] Tả hành động ngắn trong *...* (tối đa 1 cụm/câu), thoại để ngoài dấu sao. "
+            "Miệng bận (hôn/ngậm/bị bịt) thì thoại méo/đứt chữ ('mmph...', 'ưm...'), không nói câu hoàn chỉnh."
         )
     if reply_context:
         system_content += f"\n\n(Replying to {reply_context})"
