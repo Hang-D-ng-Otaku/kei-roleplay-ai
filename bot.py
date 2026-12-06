@@ -18,6 +18,16 @@ except Exception:
     pass
 
 
+def _parent_name() -> str:
+    try:
+        import psutil
+
+        parent = psutil.Process().parent()
+        return (parent.name() if parent else "").lower()
+    except Exception:
+        return ""
+
+
 async def main():
     logger.info("=== Khởi động Hoshino Bot === LOG_LEVEL=%s LOG_DIR=%s", config.LOG_LEVEL, os.path.abspath(config.LOG_DIR))
     loop = asyncio.get_running_loop()
@@ -85,6 +95,11 @@ async def main():
 
     if shutdown_state["restart"]:
         logger.info("Đang khởi động lại bot...")
+        if os.name == "nt" and _parent_name() == "mcss.exe":
+            # MCSS quản lý process: tự spawn sẽ thành process mồ côi và MCSS mất dấu.
+            # Thoát để MCSS tự bật lại đúng entry của nó.
+            logger.info("Chạy dưới MCSS — thoát để MCSS khởi động lại, không spawn process rời.")
+            os._exit(0)
         argv = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
         if os.name == "nt":
             import subprocess
