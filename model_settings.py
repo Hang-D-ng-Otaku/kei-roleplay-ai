@@ -34,7 +34,7 @@ async def available_models(user_id: int) -> dict[str, dict]:
                 "audio": caps["audio"],
                 "video": caps["video"],
                 "tool": caps.get("tool", True),
-                "description": f"[{profile['name']}] {capability} · sửa: !hoshino config"[:100],
+                "description": (f"[{profile['name']}] {capability}")[:100],
                 "profile_id": profile["id"],
                 "base_url": profile["base_url"],
             }
