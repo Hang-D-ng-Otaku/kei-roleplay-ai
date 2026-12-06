@@ -2,6 +2,7 @@ import asyncio
 
 import config
 from affection import affection
+from affection import mood as mood_mod
 from client import client_ai, db
 from logger import logger
 from model import split_reasoning
@@ -57,7 +58,7 @@ async def _apply_personalization_output(
     if validated is None:
         return False
 
-    updated_guide, mood_tag = validated
+    updated_guide, mood_tag, wake = validated
     if mood_tag and not mood_already_applied:
         affection.parse_and_apply_mood_tag(
             mood_tag,
@@ -66,6 +67,10 @@ async def _apply_personalization_output(
             turn_id=turn_id,
         )
         logger.info("Reflection applied hidden mood tag for author_id=%s", author.id)
+
+    if wake and mood_mod.is_sleeping():
+        mood_mod.wake()
+        logger.info("Reflection applied hidden wake tag for author_id=%s", author.id)
 
     if updated_guide is not None:
         await db.set_personalization(author.id, updated_guide)
@@ -103,7 +108,8 @@ async def reflect_and_update_memory(
             f"{global_transcript or '(chưa có)'}\n\n"
             f"[Đoạn hội thoại gần đây]:\n{transcript}\n\n"
             "[Mood của lượt trả lời chính đã được cập nhật: "
-            f"{'có' if mood_already_applied else 'không'}]"
+            f"{'có' if mood_already_applied else 'không'}]\n"
+            f"[Đang ngủ: {'có' if mood_mod.is_sleeping() else 'không'}]"
         )
         messages = [
             {

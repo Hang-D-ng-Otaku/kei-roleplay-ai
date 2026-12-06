@@ -101,18 +101,26 @@ _MOOD_OUTPUT_TAG_RE = re.compile(
     r"(?m)^[ \t]*(<mood>[^<>\r\n]*</mood>)[ \t]*$",
     re.IGNORECASE,
 )
+_WAKE_OUTPUT_TAG_RE = re.compile(
+    r"(?m)^[ \t]*(<wake\s*/>|<wake>\s*</wake>)[ \t]*$",
+    re.IGNORECASE,
+)
 
 
 def validate_personalization_output(
     content: str,
     allow_h_preference: bool = False,
-) -> tuple[str | None, str | None] | None:
+) -> tuple[str | None, str | None, bool] | None:
     mood_tags = list(_MOOD_OUTPUT_TAG_RE.finditer(content or ""))
     if len(mood_tags) > 1:
         return None
+    wake_tags = list(_WAKE_OUTPUT_TAG_RE.finditer(content or ""))
+    if len(wake_tags) > 1:
+        return None
 
-    guide_content = _MOOD_OUTPUT_TAG_RE.sub("", content or "").strip()
-    if re.search(r"</?mood\b", guide_content, re.IGNORECASE):
+    guide_content = _MOOD_OUTPUT_TAG_RE.sub("", content or "")
+    guide_content = _WAKE_OUTPUT_TAG_RE.sub("", guide_content).strip()
+    if re.search(r"</?(?:mood|wake)\b", guide_content, re.IGNORECASE):
         return None
 
     if guide_content == "-":
@@ -126,4 +134,4 @@ def validate_personalization_output(
             return None
 
     mood_tag = mood_tags[0].group(1) if mood_tags else None
-    return updated_guide, mood_tag
+    return updated_guide, mood_tag, bool(wake_tags)

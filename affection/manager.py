@@ -84,6 +84,9 @@ _AROUSED_TAG_RE = re.compile(r"<aroused\s*/>", re.IGNORECASE)
 
 _REL_TAG_RE = re.compile(r"<rel>(?P<body>.*?)</rel>", re.IGNORECASE | re.DOTALL)
 
+_SLEEP_TAG_RE = re.compile(r"<sleep>(?P<reason>.*?)</sleep>|<sleep\s*/>", re.IGNORECASE | re.DOTALL)
+_WAKE_TAG_RE = re.compile(r"<wake\s*/>|<wake>\s*</wake>", re.IGNORECASE)
+
 # (turn_id, kind, normalized content) -> time first applied. The same turn can pass through the parser more than
 # once (text sent alongside a tool call, then the final reply); an identical tag must only count once.
 _seen: dict[tuple, float] = {}
@@ -282,6 +285,17 @@ class AffectionManager:
             if stats_out is not None:
                 stats_out["shocked"] = _mood.clean_reason(shocked_reason)
 
+        # Sleep / wake tags: strip always, apply once, wake wins if both appear.
+        sleep_match = _SLEEP_TAG_RE.search(text)
+        wake_match = _WAKE_TAG_RE.search(text)
+        text = _SLEEP_TAG_RE.sub("", text)
+        text = _WAKE_TAG_RE.sub("", text)
+        if wake_match:
+            if _mood.is_sleeping():
+                _mood.wake()
+        elif sleep_match and not _mood.is_sleeping():
+            _mood.request_sleep()
+
         # Legacy arousal signal is no longer a mood overlay; always strip it.
         text = _AROUSED_TAG_RE.sub("", text)
 
@@ -425,9 +439,13 @@ class AffectionManager:
         user_id = int(user_id)
         is_dm = bool(scope.get("is_dm")) if isinstance(scope, dict) else False
         console.log(f"[bond] on_interaction() START user={user_id}", "DEBUG")
-        _mood.wake()
-        was_sleeping = _mood.just_woke()
-        _mood.touch_user(user_id)
+        sleeping = _mood.is_sleeping()
+        if sleeping:
+            _mood.touch_user(user_id)
+            was_sleeping = False
+        else:
+            _mood.wake()
+            was_sleeping = _mood.just_woke()
         _bond.touch(user_id)  # activity clock + any pending idle decay
 
         b = _bond.get(user_id)
@@ -448,6 +466,7 @@ class AffectionManager:
         lust_level = await _lust.get_lust_level(user_id)
         return {
             "was_sleeping": was_sleeping,
+            "is_sleeping": sleeping,
             "mood_label":   d["label"],
             "mood_desc":    d["desc"],
             "mood_blend":   d["blend"],
@@ -539,6 +558,10 @@ class AffectionManager:
             )
         if ctx["was_sleeping"]:
             lines.append("Just woke up: slightly drowsy, mention at most once.")
+        if ctx.get("is_sleeping"):
+            lines.append(
+                "ĐANG NGỦ: trả lời lơ mơ/nói mớ, câu ngắn, ngắt quãng; khi tỉnh thì xuất `<wake/>` ở cuối output."
+            )
 
         exp_value = ctx.get("experience_value", 0.0)
         if exp_value > 0:

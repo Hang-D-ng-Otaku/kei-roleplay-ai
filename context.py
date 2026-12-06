@@ -120,11 +120,20 @@ async def build_messages_from_channel(
     if affection_context:
         system_content += f"\n\n{affection.build_prompt_block(affection_context, nsfw=enable_nsfw)}"
     system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
+    if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
+        system_content += (
+            "\n\n[Hành động] Mô tả hành động/cử chỉ ngắn trong *...* (vd *ngáp dài*), "
+            "tối đa 1 cụm mỗi câu, không lạm dụng; lời thoại để ngoài dấu sao."
+        )
     if reply_context:
         system_content += f"\n\n(Replying to {reply_context})"
     bot_streak = _consecutive_bot_streak(collected, current_author)
     system_content += f"\n\n{build_context_info(channel, current_author, bot_streak)}"
     system_content += "\n\n[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án."
+    if affection_context and affection_context.get("is_sleeping"):
+        system_content += (
+            "\n[Đang ngủ] Trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>` ở cuối."
+        )
 
     msgs = [{"role": "system", "content": system_content}]
 

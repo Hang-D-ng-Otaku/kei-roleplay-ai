@@ -545,6 +545,16 @@ def is_sleeping() -> bool:
     return _is_sleeping
 
 
+def request_sleep() -> bool:
+    """Model asked her to sleep: backdate the idle clock so tick_loop keeps the state."""
+    global _last_message_time, _is_sleeping
+    if _is_sleeping:
+        return False
+    _is_sleeping = True
+    _last_message_time = time.monotonic() - C.SLEEP_AFTER
+    return True
+
+
 def _touch(count_activity: bool):
     global _last_message_time, _is_sleeping, _wake_time
     now = time.monotonic()

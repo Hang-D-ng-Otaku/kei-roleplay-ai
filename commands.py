@@ -84,6 +84,8 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
+`{config.BOT_PREFIX} mood` - Xem toàn bộ trục cảm xúc (NSFW/DM kèm arousal)
+`{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Hoshino (dropdown, `gift <món>` hoặc quà tự chọn)
@@ -756,6 +758,23 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         view.message = await message.channel.send(view.render(), view=view)
         return True
 
+    if lowered in ("action", "actions") or lowered.startswith("action "):
+        enabled = None
+        arg = lowered.split(" ", 1)[1].strip() if " " in lowered else ""
+        if arg in ("on", "bat", "bật", "1"):
+            enabled = True
+        elif arg in ("off", "tat", "tắt", "0"):
+            enabled = False
+        if enabled is None:
+            current = await db.get_setting(message.author.id, config.ACTION_STYLE_SETTING_KEY)
+            enabled = current == "0"
+        await db.set_setting(message.author.id, config.ACTION_STYLE_SETTING_KEY, "1" if enabled else "0")
+        await message.channel.send(
+            "Đã BẬT kiểu mô tả hành động bằng \\*...\\* nha~" if enabled
+            else "Đã TẮT kiểu mô tả hành động bằng \\*...\\* nha~"
+        )
+        return True
+
     if lowered == "lust reset":
         await affection.reset_arousal(message.author.id)
         await message.channel.send("Uhe~ đã reset hưng phấn của Sensei rồi đó nha~")
@@ -793,7 +812,28 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         await message.channel.send("\n".join(lines))
         return True
 
-    if lowered in ("affection", "mood", "bond"):
+    if lowered == "mood":
+        is_dm = message.guild is None or bool(getattr(message.channel, "nsfw", False))
+        d = affection.describe_mood(message.author.id, is_dm=is_dm)
+        vec = d.get("vec") or {}
+        mood_label = _MOOD_VI.get(d["label"], d["label"])
+        lines = [
+            f"🎭 **Mood** — {mood_label} ({d['valence']:+.1f})",
+            "📊 **Tất cả trục cảm xúc:**",
+        ]
+        for key, label in _EMO_VI.items():
+            val = float(vec.get(key, 0.0) or 0.0)
+            lines.append(f"- {label} (`{key}`): {val * 100:.0f}% ({_vi_intensity(val)})")
+        from affection import mood as mood_mod
+        if mood_mod.is_sleeping():
+            lines.append("😴 Đang ngủ")
+        if is_dm:
+            arousal = await affection.get_arousal(message.author.id)
+            lines.append(f"💗 **Arousal** — {make_bar(arousal, 100.0, 10)} {arousal:.0f}/100")
+        await message.channel.send("\n".join(lines))
+        return True
+
+    if lowered in ("affection", "bond"):
         is_dm = message.guild is None or bool(getattr(message.channel, "nsfw", False))
         d = affection.describe_mood(message.author.id, is_dm=is_dm)
         bond = affection.get_bond(message.author.id)

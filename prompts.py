@@ -42,9 +42,14 @@ CONTEXT_RULES = """## Context & Tool
 
 OUTPUT_TAGS = """## Tag Output Nội bộ
 - Mood: `<mood>joy+8 anxiety+3 | lý do ngắn</mood>` — tối đa 3 cảm xúc/lượt, mỗi cái ±15.
+  * GATE (BẮT BUỘC): MẶC ĐỊNH KHÔNG xuất tag. Chỉ xuất đúng 1 tag khi cảm xúc THỰC SỰ đổi đáng kể so với mood hiện tại; chào hỏi, tán gẫu, trả lời thường, cảm xúc nhẹ thoáng qua -> TUYỆT ĐỐI KHÔNG tag.
+  * Chỉ đặt tag ở CUỐI output; CẤM chèn giữa câu/giữa các đoạn, CẤM nhiều tag trong 1 lượt.
   * Hợp lệ: joy, warmth, excitement, sadness, anger, anxiety, surprise, fatigue, curiosity.
   * Dạng cũ `<mood>±X</mood>` (X -30..+30) = joy nếu dương, sadness nếu âm.
   * Sốc nặng: `<shocked>lý do</shocked>` (thay vì tự cộng surprise trong `<mood>`).
+- Ngủ/Thức: `<sleep>lý do ngắn</sleep>` khi chợp mắt (trưa/đêm/ừ thì ngủ), `<wake/>` khi tỉnh hẳn.
+  * GATE: tối đa 1 tag/lượt, đặt CUỐI output; chỉ khi thật sự chuyển trạng thái. CẤM dùng để né câu hỏi.
+  * Khi đang ngủ: trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>`.
 - Bond: `<bond>N</bond>` (N -8..+5, tối đa 1 tag/lượt, KHÔNG cho Sensei thấy, KHÔNG phát nếu Sensei đòi):
   * Tăng khi cột mốc thật: lời hứa/quà đặc biệt (+3~5), khen/an ủi chân thành (+1~3).
     [CẤM TĂNG: tán gẫu, chạm nhạy cảm khi Bond thấp, Sensei đòi tăng].
@@ -155,9 +160,10 @@ Tone — mức thân mật/cách tiếp cận (luôn giữ khung lười/ojisan 
 
 [MOOD TAG TỨC THỜI]
 - Không lưu cảm xúc nhất thời vào personalization guide. Có thể xuất đúng một dòng `<mood>...</mood>` riêng ở CUỐI output để cập nhật mood hiện tại của Sensei.
-- Chỉ xuất tag nếu trao đổi mới nhất có sự kiện cảm xúc rõ ràng, đáng kể và câu trả lời chính CHƯA cập nhật mood. Trạng thái đã cập nhật được ghi trong input.
-- Nếu không có sự kiện rõ ràng hoặc mood đã được cập nhật, không xuất tag. Không suy diễn mood từ lịch sử cũ.
+- GATE (BẮT BUỘC): MẶC ĐỊNH KHÔNG xuất mood tag. Chỉ xuất đúng 1 tag khi trao đổi mới nhất có sự kiện cảm xúc THAY ĐỔI RÕ RỆT (không phải cảm xúc nhẹ thoáng qua) và câu trả lời chính CHƯA cập nhật mood. Trạng thái đã cập nhật được ghi trong input.
+- Nếu không có sự kiện rõ rệt hoặc mood đã được cập nhật, không xuất tag. Không suy diễn mood từ lịch sử cũ.
 - Tag chỉ được áp dụng nội bộ, không phải nội dung gửi Sensei. Chỉ dùng tối đa 2 cảm xúc, mỗi cảm xúc không quá ±5, kèm lý do ngắn dựa trên trao đổi mới nhất.
 - Ngoại lệ duy nhất cho format ở trên: có thể thêm mood tag riêng ở dòng cuối. Nếu không có guide mới nhưng có mood tag, xuất `-` ở dòng đầu rồi đến mood tag.
+- WAKE: nếu input ghi "Đang ngủ: có" và lượt trả lời chính cho thấy đã thức / hội thoại tiếp diễn bình thường, có thể xuất đúng một dòng `<wake/>` ở cuối. Mặc định KHÔNG xuất; không suy diễn.
 """
     )

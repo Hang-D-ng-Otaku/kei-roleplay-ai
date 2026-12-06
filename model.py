@@ -53,17 +53,19 @@ _CONTROL_TAG_RE = re.compile(
     r"|</mood>\s*[+-]?\d+(?:\.\d+)?\s*>"
     r"|</mood>\s*[+-]?\d+(?:\.\d+)?\s*</mood>"
     r"|<mood\s*/>"
-    r"|</:?mood\s*>",
+    r"|</:?mood\s*>"
+    r"|<sleep\b.*?</sleep\s*>|<sleep\s*/>"
+    r"|<wake\s*/>|<wake>\s*</wake\s*>",
     re.IGNORECASE | re.DOTALL,
 )
-_UNCLOSED_MOOD_RE = re.compile(r"<:?mood\b.*$", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake)\b.*$", re.IGNORECASE | re.DOTALL)
 _CONTROL_TAG_OPEN_RE = re.compile(
-    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change)\b|</?:?mood\b|<:mood\b",
+    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake)\b|</?:?mood\b|<:mood\b",
     re.IGNORECASE,
 )
 _CONTROL_TAG_PREFIXES = (
     "<mood", "<shocked", "<bond", "<aroused", "<arousal_change", "<lust_change", "<lust", "<climax",
-    "<experience_change", "<bond_change", "</mood", "</:mood", "<:mood",
+    "<experience_change", "<bond_change", "</mood", "</:mood", "<:mood", "<sleep", "</sleep", "<wake", "</wake",
 )
 
 

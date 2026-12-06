@@ -225,6 +225,23 @@ TOOLS_SCHEMA = [
     },
     OUTFIT_TOOL_SCHEMA,
     WIKI_TOOL_SCHEMA,
+    {
+        "type": "function",
+        "function": {
+            "name": "set_action_style",
+            "description": "Bật/tắt kiểu mô tả hành động/cử chỉ bằng *...* trong câu trả lời. Gọi khi Sensei yêu cầu bật/tắt action hoặc đổi cách viết hành động.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "true = bật *action*, false = tắt.",
+                    }
+                },
+                "required": ["enabled"],
+            },
+        },
+    },
 ]
 
 async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: int = None, guild_id: int = None) -> str:
@@ -278,6 +295,10 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         return await outfits.tool_set_outfit(author_id, args)
     if name == "read_wiki":
         return await tool_read_wiki(args.get("file", ""))
+    if name == "set_action_style":
+        enabled = bool(args.get("enabled"))
+        await db.set_setting(author_id, config.ACTION_STYLE_SETTING_KEY, "1" if enabled else "0")
+        return "Đã bật *action*." if enabled else "Đã tắt *action*."
     if name == "search_history":
         return await tool_search_history(
             author_id,
