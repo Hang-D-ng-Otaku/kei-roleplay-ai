@@ -45,8 +45,17 @@ async def main():
     control_runner = None
     try:
         control_runner = await start_control_server(_request_action)
+    except OSError as exc:
+        logger.error(
+            "Không mở được control server ở port %s (%s). "
+            "Có thể đã có instance khác đang chạy — dừng bot để tránh duplicate.",
+            config.CONTROL_PORT,
+            exc,
+        )
+        raise SystemExit(1)
     except Exception:
         logger.exception("Không mở được control server ở port %s", config.CONTROL_PORT)
+        raise SystemExit(1)
 
     threading.Thread(target=console_command_listener, args=(loop,), daemon=True).start()
 
@@ -96,8 +105,10 @@ if __name__ == "__main__":
     else:
         try:
             asyncio.run(main())
-        except (KeyboardInterrupt, SystemExit):
+        except KeyboardInterrupt:
             logger.info("Nhận tín hiệu dừng (Ctrl+C hoặc lệnh stop).")
+        except SystemExit:
+            raise
         except Exception:
             logger.exception("Bot crash ngoài ý muốn, thoát chương trình.")
             raise
