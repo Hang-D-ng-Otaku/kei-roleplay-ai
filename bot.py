@@ -28,6 +28,79 @@ def _parent_name() -> str:
         return ""
 
 
+def _run_supervisor() -> None:
+    """Giữ nguyên PID mà MCSS đang theo dõi, tự spawn lại worker khi cần restart."""
+    import subprocess
+    import time
+
+    env = os.environ.copy()
+    env["HOSHINO_WORKER"] = "1"
+    argv = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
+    child = {"proc": None}
+
+    def _stop_supervisor(*_args):
+        proc = child.get("proc")
+        if proc and proc.poll() is None:
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+        raise SystemExit(0)
+
+    for _sig in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        try:
+            signal.signal(getattr(signal, _sig), _stop_supervisor)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+    print("[supervisor] Khởi động worker...", flush=True)
+    while True:
+        proc = subprocess.Popen(
+            argv,
+            env=env,
+            stdin=sys.stdin,
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+            close_fds=True,
+        )
+        child["proc"] = proc
+        rc = proc.wait()
+        if rc == 75:
+            print("[supervisor] Worker xin restart, spawn lại...", flush=True)
+            time.sleep(0.3)
+            continue
+        print(f"[supervisor] Worker dừng (rc={rc}), thoát theo.", flush=True)
+        raise SystemExit(rc)
+
+
+def _watch_supervisor() -> None:
+    """Worker tự thoát nếu supervisor (process MCSS đang giữ) biến mất."""
+    if os.environ.get("HOSHINO_WORKER") != "1":
+        return
+    import time
+
+    import psutil
+
+    try:
+        ppid = os.getppid()
+        parent = psutil.Process(ppid)
+        created = parent.create_time()
+    except Exception:
+        return
+    while True:
+        time.sleep(1)
+        try:
+            proc = psutil.Process(ppid)
+            if abs(proc.create_time() - created) > 0.5:
+                raise psutil.NoSuchProcess(ppid)
+        except Exception:
+            logger.warning("Supervisor đã dừng — worker tự thoát để không thành process mồ côi.")
+            os._exit(0)
+
+
 async def main():
     logger.info("=== Khởi động Hoshino Bot === LOG_LEVEL=%s LOG_DIR=%s", config.LOG_LEVEL, os.path.abspath(config.LOG_DIR))
     loop = asyncio.get_running_loop()
@@ -68,6 +141,7 @@ async def main():
         raise SystemExit(1)
 
     threading.Thread(target=console_command_listener, args=(loop,), daemon=True).start()
+    threading.Thread(target=_watch_supervisor, daemon=True).start()
 
     async with bot:
         bot_task = asyncio.create_task(bot.start(config.DISCORD_TOKEN))
@@ -95,6 +169,10 @@ async def main():
 
     if shutdown_state["restart"]:
         logger.info("Đang khởi động lại bot...")
+        if os.environ.get("HOSHINO_WORKER") == "1":
+            # Supervisor giữ PID mà MCSS theo dõi; exit 75 để nó spawn worker mới.
+            logger.info("Worker dưới supervisor — thoát mã 75 để supervisor spawn lại.")
+            os._exit(75)
         if os.name == "nt" and _parent_name() == "mcss.exe":
             # MCSS quản lý process: tự spawn sẽ thành process mồ côi và MCSS mất dấu.
             # Thoát để MCSS tự bật lại đúng entry của nó.
@@ -117,7 +195,14 @@ async def main():
 
 
 if __name__ == "__main__":
-    if not config.DISCORD_TOKEN:
+    _supervise = os.environ.get("HOSHINO_SUPERVISE") == "1" or (
+        os.environ.get("HOSHINO_WORKER") != "1"
+        and os.name == "nt"
+        and _parent_name() == "mcss.exe"
+    )
+    if _supervise:
+        _run_supervisor()
+    elif not config.DISCORD_TOKEN:
         print("!!! Chưa có DISCORD_TOKEN. Tạo file .env (xem .env.example) rồi điền vào trước khi chạy nhé.")
     else:
         try:
