@@ -493,9 +493,15 @@ async def call_model(
                     _stats["arousal"] = _stats.get("arousal", 0) + lust_tags["arousal"]
                     logger.info("[arousal] %+g for user=%s", lust_tags["arousal"], author.id)
                 if lust_tags["lust"]:
-                    _stats["lust"] = _stats.get("lust", 0) + lust_tags["lust"]
+                    _before = await affection.get_lust_level(author.id)
                     level = await affection.add_lust_level(author.id, lust_tags["lust"])
-                    logger.info("[lust] level %+d for user=%s -> lv%d", lust_tags["lust"], author.id, level)
+                    _applied = level - _before
+                    if _applied:
+                        _stats["lust"] = _stats.get("lust", 0) + _applied
+                    logger.info(
+                        "[lust] level %+d requested, applied %+d for user=%s -> lv%d",
+                        lust_tags["lust"], _applied, author.id, level,
+                    )
                 # Điểm dâm: thân mật thật thì +, cảnh ngọt th�� trừ; climax thưởng thêm.
                 _lewd = 0.0
                 _min = float(getattr(config, "LUST_INTIMACY_MIN_AROUSAL", 10))
