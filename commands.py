@@ -518,18 +518,34 @@ class IdentityModal(discord.ui.Modal, title="Identity của bạn"):
         self.owner_id = int(owner_id)
         self.identity_view = identity_view
         self.text_input = discord.ui.TextInput(
-            label="Nội dung identity",
             placeholder="Mô tả bản thân/nhân vật của bạn (có thể để trống nếu upload file)...",
             required=False,
             style=discord.TextStyle.paragraph,
             max_length=4000,
         )
-        self.add_item(self.text_input)
+        self.file_input = discord.ui.FileUpload(required=False, max_values=1)
+        self.add_item(
+            discord.ui.Label(
+                text="Nội dung identity",
+                description="Gõ trực tiếp nếu không upload file.",
+                component=self.text_input,
+            )
+        )
+        self.add_item(
+            discord.ui.Label(
+                text="Hoặc upload file",
+                description="Hỗ trợ .txt / .md, tối đa 1 file.",
+                component=self.file_input,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction):
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            content = identity_mod.normalize_identity(self.text_input.value)
+            if self.file_input.values:
+                content = await identity_mod.read_identity_attachment(self.file_input.values[0])
+            if not content:
+                content = identity_mod.normalize_identity(self.text_input.value)
             if not content:
                 await interaction.followup.send(
                     "Chưa có nội dung nào. Gõ vào ô hoặc upload file .txt/.md rồi thử lại nha.",
@@ -571,7 +587,7 @@ class IdentityView(discord.ui.View):
         if not self.current:
             return (
                 "**Identity** — chưa đặt.\n"
-                "Bấm **Nhập / Sửa** để thêm, hoặc gửi kèm file `.txt`/`.md` khi dùng `!hoshino identity`."
+                "Bấm **Nhập / Sửa** để gõ trực tiếp hoặc upload file `.txt`/`.md`."
             )
         preview = self.current if len(self.current) <= 300 else self.current[:300] + "..."
         return f"**Identity hiện tại** ({len(self.current)} ký tự):\n>>> {preview}"
