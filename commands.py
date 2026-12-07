@@ -854,7 +854,6 @@ async def _treasures_embed(user_id: int, include_nsfw: bool = False) -> discord.
         description="\n".join(lines)[:3500],
         colour=discord.Colour.from_rgb(255, 183, 77),
     )
-    embed.set_footer(text="10 kỷ niệm mới nhất · đọc từ DB")
     return embed
 
 
@@ -878,7 +877,6 @@ async def _promises_embed(user_id: int) -> discord.Embed:
         description=description,
         colour=discord.Colour.from_rgb(149, 117, 205),
     )
-    embed.set_footer(text="Đọc từ daily summary · không gọi model")
     return embed
 
 
