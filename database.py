@@ -122,6 +122,47 @@ class Database:
                 "CREATE INDEX IF NOT EXISTS idx_global_history_user ON global_history(user_id)"
             )
             await db.execute(
+                """CREATE TABLE IF NOT EXISTS intimacy_scenes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    channel_id INTEGER NOT NULL,
+                    started_at TEXT NOT NULL,
+                    last_act_at TEXT NOT NULL,
+                    closed_at TEXT
+                )"""
+            )
+            await db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intimacy_scenes_user_channel "
+                "ON intimacy_scenes(user_id, channel_id, id DESC)"
+            )
+            await db.execute(
+                """CREATE TABLE IF NOT EXISTS intimacy_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    scene_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL,
+                    channel_id INTEGER NOT NULL,
+                    turn_id INTEGER,
+                    kind TEXT NOT NULL DEFAULT 'act',
+                    act TEXT NOT NULL,
+                    cum_place TEXT,
+                    source TEXT NOT NULL DEFAULT 'main',
+                    raw_tag TEXT,
+                    created_at TEXT NOT NULL
+                )"""
+            )
+            await db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intimacy_events_user_channel "
+                "ON intimacy_events(user_id, channel_id, id DESC)"
+            )
+            await db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intimacy_events_turn "
+                "ON intimacy_events(user_id, turn_id)"
+            )
+            await db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_intimacy_act_once "
+                "ON intimacy_events(scene_id, act) WHERE kind = 'act'"
+            )
+            await db.execute(
                 """CREATE TABLE IF NOT EXISTS user_settings (
                     user_id INTEGER NOT NULL,
                     key TEXT NOT NULL,
@@ -616,6 +657,250 @@ class Database:
         async with aiosqlite.connect(self.path) as db:
             await db.execute("DELETE FROM global_history WHERE user_id = ?", (user_id,))
             await db.commit()
+
+
+    # Intimacy stats (scene + event)
+    @staticmethod
+    def _parse_utc(value: str | None):
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(str(value))
+        except (TypeError, ValueError):
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+
+    async def record_intimacy_events(
+        self,
+        user_id: int,
+        channel_id: int,
+        turn_id: int | None,
+        acts: list[str],
+        cums: list[str],
+        source: str = "main",
+        raw_tag: str = "",
+        idle_minutes: int | None = None,
+        cum_dedupe_minutes: int | None = None,
+    ) -> dict:
+        """Ghi act/cum vào scene hiện tại; act chỉ tính 1 lần/scene."""
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+        idle_minutes = int(idle_minutes or C.INTIMACY_SCENE_IDLE_MINUTES)
+        cum_dedupe_minutes = int(cum_dedupe_minutes or C.INTIMACY_CUM_DEDUPE_MINUTES)
+        acts = list(dict.fromkeys(a for a in acts if a))
+        cums = list(cums or [])
+        added_acts: list[str] = []
+        added_cums: list[str] = []
+
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """SELECT * FROM intimacy_scenes
+                   WHERE user_id = ? AND channel_id = ? AND closed_at IS NULL
+                   ORDER BY id DESC LIMIT 1""",
+                (user_id, channel_id),
+            ) as cur:
+                scene = await cur.fetchone()
+
+            if scene:
+                last_at = self._parse_utc(scene["last_act_at"])
+                started_at = self._parse_utc(scene["started_at"])
+                stale = not last_at or (now - last_at).total_seconds() > idle_minutes * 60
+                new_day = bool(
+                    started_at
+                    and started_at.astimezone(C.GMT7).date()
+                    != now.astimezone(C.GMT7).date()
+                )
+                if stale or new_day:
+                    await db.execute(
+                        "UPDATE intimacy_scenes SET closed_at = ? WHERE id = ?",
+                        (now_iso, scene["id"]),
+                    )
+                    scene = None
+
+            if scene is None:
+                cursor = await db.execute(
+                    """INSERT INTO intimacy_scenes
+                       (user_id, channel_id, started_at, last_act_at)
+                       VALUES (?, ?, ?, ?)""",
+                    (user_id, channel_id, now_iso, now_iso),
+                )
+                scene_id = cursor.lastrowid
+            else:
+                scene_id = scene["id"]
+                await db.execute(
+                    "UPDATE intimacy_scenes SET last_act_at = ? WHERE id = ?",
+                    (now_iso, scene_id),
+                )
+
+            for act in acts:
+                async with db.execute(
+                    "SELECT 1 FROM intimacy_events WHERE scene_id = ? AND kind = 'act' AND act = ? LIMIT 1",
+                    (scene_id, act),
+                ) as cur:
+                    exists = await cur.fetchone()
+                if exists:
+                    continue
+                await db.execute(
+                    """INSERT INTO intimacy_events
+                       (scene_id, user_id, channel_id, turn_id, kind, act, cum_place,
+                        source, raw_tag, created_at)
+                       VALUES (?, ?, ?, ?, 'act', ?, NULL, ?, ?, ?)""",
+                    (scene_id, user_id, channel_id, turn_id, act, source, raw_tag, now_iso),
+                )
+                added_acts.append(act)
+
+            for place in cums:
+                async with db.execute(
+                    """SELECT created_at FROM intimacy_events
+                       WHERE scene_id = ? AND kind = 'cum'
+                       ORDER BY id DESC LIMIT 1""",
+                    (scene_id,),
+                ) as cur:
+                    last_cum = await cur.fetchone()
+                last_cum_at = self._parse_utc(last_cum["created_at"]) if last_cum else None
+                if last_cum_at and (now - last_cum_at).total_seconds() <= cum_dedupe_minutes * 60:
+                    continue
+                await db.execute(
+                    """INSERT INTO intimacy_events
+                       (scene_id, user_id, channel_id, turn_id, kind, act, cum_place,
+                        source, raw_tag, created_at)
+                       VALUES (?, ?, ?, ?, 'cum', 'cum', ?, ?, ?, ?)""",
+                    (scene_id, user_id, channel_id, turn_id, place, source, raw_tag, now_iso),
+                )
+                added_cums.append(place)
+
+            await db.execute(
+                "UPDATE intimacy_scenes SET last_act_at = ? WHERE id = ?",
+                (now_iso, scene_id),
+            )
+            await db.commit()
+
+        return {
+            "scene_id": scene_id,
+            "acts_added": added_acts,
+            "cums_added": added_cums,
+        }
+
+    async def close_intimacy_scene(self, user_id: int, channel_id: int) -> bool:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                """UPDATE intimacy_scenes SET closed_at = ?
+                   WHERE id = (
+                       SELECT id FROM intimacy_scenes
+                       WHERE user_id = ? AND channel_id = ? AND closed_at IS NULL
+                       ORDER BY id DESC LIMIT 1
+                   )""",
+                (now_iso, user_id, channel_id),
+            )
+            await db.commit()
+            return bool(cur.rowcount)
+
+    async def get_intimacy_state(self, user_id: int, channel_id: int) -> dict | None:
+        now = datetime.now(timezone.utc)
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """SELECT * FROM intimacy_scenes
+                   WHERE user_id = ? AND channel_id = ? AND closed_at IS NULL
+                   ORDER BY id DESC LIMIT 1""",
+                (user_id, channel_id),
+            ) as cur:
+                scene = await cur.fetchone()
+            if not scene:
+                return None
+            last_at = self._parse_utc(scene["last_act_at"])
+            started_at = self._parse_utc(scene["started_at"])
+            if not last_at or (now - last_at).total_seconds() > C.INTIMACY_SCENE_IDLE_MINUTES * 60:
+                return None
+            if started_at and started_at.astimezone(C.GMT7).date() != now.astimezone(C.GMT7).date():
+                return None
+            async with db.execute(
+                """SELECT act FROM intimacy_events
+                   WHERE scene_id = ? AND kind = 'act' ORDER BY id""",
+                (scene["id"],),
+            ) as cur:
+                acts = [row["act"] for row in await cur.fetchall()]
+            async with db.execute(
+                "SELECT COUNT(*) FROM intimacy_events WHERE scene_id = ? AND kind = 'cum'",
+                (scene["id"],),
+            ) as cur:
+                cum_count = int((await cur.fetchone())[0] or 0)
+        elapsed = int((now - started_at).total_seconds() // 60) if started_at else 0
+        return {
+            "scene_id": scene["id"],
+            "elapsed_minutes": max(0, elapsed),
+            "acts": acts,
+            "cum_count": cum_count,
+        }
+
+    async def get_recent_intimacy_events(
+        self,
+        user_id: int,
+        channel_id: int | None = None,
+        limit: int = 5,
+        kind: str | None = "act",
+    ) -> list[dict]:
+        where = ["user_id = ?"]
+        params: list = [user_id]
+        if channel_id is not None:
+            where.append("channel_id = ?")
+            params.append(channel_id)
+        if kind is not None:
+            where.append("kind = ?")
+            params.append(kind)
+        params.append(int(limit))
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                f"""SELECT * FROM intimacy_events WHERE {' AND '.join(where)}
+                    ORDER BY id DESC LIMIT ?""",
+                params,
+            ) as cur:
+                return [dict(row) for row in await cur.fetchall()]
+
+    async def get_intimacy_stats(self, user_id: int) -> dict:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """SELECT act, COUNT(*) AS n FROM intimacy_events
+                   WHERE user_id = ? AND kind = 'act' GROUP BY act""",
+                (user_id,),
+            ) as cur:
+                acts = {row["act"]: int(row["n"]) for row in await cur.fetchall()}
+            async with db.execute(
+                """SELECT cum_place, COUNT(*) AS n FROM intimacy_events
+                   WHERE user_id = ? AND kind = 'cum' GROUP BY cum_place""",
+                (user_id,),
+            ) as cur:
+                cums = {row["cum_place"]: int(row["n"]) for row in await cur.fetchall()}
+            async with db.execute(
+                """SELECT * FROM intimacy_events WHERE user_id = ?
+                   ORDER BY id DESC LIMIT 1""",
+                (user_id,),
+            ) as cur:
+                last_row = await cur.fetchone()
+        return {
+            "acts": acts,
+            "cums": cums,
+            "last": dict(last_row) if last_row else None,
+        }
+
+    async def get_latest_daily_summary(self, user_id: int) -> dict | None:
+        await self._ensure_daily_summary_schema()
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """SELECT * FROM daily_summaries
+                   WHERE user_id = ? AND status = 'completed'
+                   ORDER BY window_end DESC, id DESC LIMIT 1""",
+                (user_id,),
+            ) as cur:
+                row = await cur.fetchone()
+        return dict(row) if row else None
 
     # Lust (persistent level) + Arousal (transient)
     async def get_arousal(self, user_id: int) -> float:

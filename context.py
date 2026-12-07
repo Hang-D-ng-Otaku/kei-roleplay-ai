@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 
 import discord
 
 import config
+import intimacy
 import outfits
 import stats_footer
 from attachments import process_attachments
@@ -91,6 +92,32 @@ async def build_messages_from_channel(
 
     collected.reverse()
 
+    # Chỉ gắn act+giờ vào bản copy gửi model, tối đa 5 event gần nhất.
+    recent_intimacy: dict[int, list[str]] = {}
+    if enable_nsfw:
+        try:
+            rows = await db.get_recent_intimacy_events(
+                current_author.id, channel.id,
+                limit=config.INTIMACY_PROMPT_RECENT_LIMIT, kind="act",
+            )
+            for row in reversed(rows):
+                turn_id = row.get("turn_id")
+                if turn_id is None:
+                    continue
+                try:
+                    when = datetime.fromisoformat(str(row["created_at"]))
+                    if when.tzinfo is None:
+                        when = when.replace(tzinfo=timezone.utc)
+                    clock = when.astimezone(config.GMT7).strftime("%H:%M")
+                except (TypeError, ValueError):
+                    clock = "?"
+                label = f"[{clock} {row['act']}]"
+                bucket = recent_intimacy.setdefault(int(turn_id), [])
+                if label not in bucket:
+                    bucket.append(label)
+        except Exception:
+            recent_intimacy = {}
+
     user_memory = await db.get_memory(current_author.id)
     user_identity = await db.get_identity(current_author.id)
     daily_rows = await db.get_daily_summary_context(current_author.id, keep_latest=3)
@@ -127,6 +154,15 @@ async def build_messages_from_channel(
         )
     if reply_context:
         system_content += f"\n\n(Replying to {reply_context})"
+    if enable_nsfw:
+        try:
+            state_line = intimacy.format_state(
+                await db.get_intimacy_state(current_author.id, channel.id)
+            )
+            if state_line:
+                system_content += f"\n\n{state_line}"
+        except Exception:
+            pass
     bot_streak = _consecutive_bot_streak(collected, current_author)
     system_content += f"\n\n{build_context_info(channel, current_author, bot_streak)}"
     system_content += "\n\n[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án."
@@ -155,6 +191,8 @@ async def build_messages_from_channel(
             continue
 
         text_content = f"{author_prefix}{text_content}" if text_content else author_prefix.rstrip()
+        if role == "assistant" and m.id in recent_intimacy:
+            text_content = f"{text_content} {' '.join(recent_intimacy[m.id][:3])}".strip()
         attachment_media = attachment_images + attachment_audios + attachment_videos
         if attachment_media:
             content = [{"type": "text", "text": text_content}] + attachment_media

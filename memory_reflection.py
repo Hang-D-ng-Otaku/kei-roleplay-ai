@@ -1,6 +1,7 @@
 import asyncio
 
 import config
+import intimacy
 from affection import affection
 from affection import mood as mood_mod
 from client import client_ai, db
@@ -140,6 +141,17 @@ async def reflect_and_update_memory(
             )
             clean_content, _ = split_reasoning(response.choices[0].message.content)
             clean_content = clean_content.strip()
+
+            # Reflection được phép bổ sung tag còn thiếu; code dedupe theo scene.
+            try:
+                await intimacy.record_tags(
+                    author.id, channel_id, turn_id, clean_content, source="reflection"
+                )
+            except Exception:
+                logger.exception("Reflection không ghi được intimacy cho author_id=%s", author.id)
+            clean_content = intimacy.strip_tags(clean_content)
+            if not clean_content:
+                return
 
             if await _apply_personalization_output(
                 clean_content,

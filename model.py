@@ -11,6 +11,7 @@ import stats_footer
 from client import bot, client_ai, db
 from context import build_messages_from_channel
 from formatting import cut_partial_tag, scan_thought, split_message
+import intimacy
 from logger import logger
 from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema
 from affection import affection
@@ -55,17 +56,19 @@ _CONTROL_TAG_RE = re.compile(
     r"|<mood\s*/>"
     r"|</:?mood\s*>"
     r"|<sleep\b.*?</sleep\s*>|<sleep\s*/>"
-    r"|<wake\s*/>|<wake>\s*</wake\s*>",
+    r"|<wake\s*/>|<wake>\s*</wake\s*>"
+    r"|<intimacy\b[^>]*?/?>|<(?:cum|finish)\b[^>]*?/?>",
     re.IGNORECASE | re.DOTALL,
 )
-_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake)\b.*$", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake|intimacy|cum|finish)\b.*$", re.IGNORECASE | re.DOTALL)
 _CONTROL_TAG_OPEN_RE = re.compile(
-    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake)\b|</?:?mood\b|<:mood\b",
+    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake|intimacy|cum|finish)\b|</?:?mood\b|<:mood\b",
     re.IGNORECASE,
 )
 _CONTROL_TAG_PREFIXES = (
     "<mood", "<shocked", "<bond", "<aroused", "<arousal_change", "<lust_change", "<lust", "<climax",
     "<experience_change", "<bond_change", "</mood", "</:mood", "<:mood", "<sleep", "</sleep", "<wake", "</wake",
+    "<intimacy", "<cum", "<finish",
 )
 
 
@@ -486,6 +489,14 @@ async def call_model(
                     stats_out=_stats,
                 ).strip() or "..."
 
+                # Intimacy stats: tag là control data, không bao giờ hiện ra Discord.
+                try:
+                    await intimacy.record_tags(
+                        author.id, channel.id, message_id, final_reply, source="main"
+                    )
+                except Exception:
+                    logger.exception("Không ghi được intimacy event cho user=%s", author.id)
+
                 # Arousal (transient) + Lust (persistent level)
                 lust_tags = affection.parse_lust_tags(final_reply)
                 if lust_tags["arousal"]:
@@ -528,7 +539,9 @@ async def call_model(
                 elif exp_change < 0:
                     await affection.decrement_experience(author.id, abs(exp_change))
                     logger.info("[experience] Decremented for user=%s by %+g", author.id, abs(exp_change))
-                final_reply = strip_speaker_prefix(affection.strip_experience_tags(final_reply)).strip() or "..."
+                final_reply = strip_speaker_prefix(
+                    affection.strip_experience_tags(intimacy.strip_tags(final_reply))
+                ).strip() or "..."
 
                 if forced_stats:
                     for _key, _val in forced_stats.items():

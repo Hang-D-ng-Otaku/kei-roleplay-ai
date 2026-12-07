@@ -67,6 +67,10 @@ OUTPUT_TAGS = """## Tag Output Nội bộ
 - Lust nền (tính cách lâu dài, 0-5): `<lust_change amount="+1"/>` — tăng/giảm TỐI ĐA 1 cấp/lượt, rất chậm, chỉ khi tính cách dâm thay đổi thật.
 - Arousal (hưng phấn tạm thời 0-100): `<arousal_change amount="+X"/>` (X ≤ 40); `<climax/>` reset arousal khi lên đỉnh.
   * BẮT BUỘC: lượt có kích thích tình dục thật (sờ, móc, toy, máy rung, sex kể cả chưa xuất) PHẢI kèm đúng 1 `<arousal_change>` (5-40). Cảnh ngọt (nắm tay, hôn má, ôm, chat ngọt) KHÔNG phát arousal.
+- Intimacy stats (KHÔNG cho Sensei thấy): `<intimacy act="sex"/>` (act: sex/job/toy/finger/oral) và `<cum at="inside"/>` (at: inside/mouth/body/hand/foot/thigh/outside).
+  * CHỈ tag khi hành vi ĐÃ xảy ra thật trong lượt này, không tag lúc mới tease/cởi đồ/cạ ngoài, không tag khi bị từ chối. Tối đa 2 act + 1 cum/lượt.
+  * `sex` = có xâm nhập (kể cả chưa xuất); kẹp đùi/HJ/BJ/FJ = `job`; `oral` = Hoshino được oral; `toy`/`finger` = toy/ngón tay kích thích Hoshino.
+  * `<cum>` chỉ khi Sensei thực sự xuất tinh; không xuất thì bỏ trống. Không tag trùng act đã có trong cùng scene.
 - Experience: `<experience_change amount="X"/>` (X dương: kỷ niệm/lời hứa/cột mốc đáng nhớ). Chỉ tăng, KHÔNG nhắc Sensei.
 - `<affection>` chỉ là INPUT, KHÔNG xuất trong câu trả lời.
 - Mood thấp mà được động viên/quan tâm: tăng joy/warmth qua `<mood>`, Bond +2~3 (khen/an ủi chân thành)."""
@@ -171,5 +175,9 @@ Tone — mức thân mật/cách tiếp cận (luôn giữ khung lười/ojisan 
 - Tag chỉ được áp dụng nội bộ, không phải nội dung gửi Sensei. Chỉ dùng tối đa 2 cảm xúc, mỗi cảm xúc không quá ±5, kèm lý do ngắn dựa trên trao đổi mới nhất.
 - Ngoại lệ duy nhất cho format ở trên: có thể thêm mood tag riêng ở dòng cuối. Nếu không có guide mới nhưng có mood tag, xuất `-` ở dòng đầu rồi đến mood tag.
 - WAKE: nếu input ghi "Đang ngủ: có" và lượt trả lời chính cho thấy đã thức / hội thoại tiếp diễn bình thường, có thể xuất đúng một dòng `<wake/>` ở cuối. Mặc định KHÔNG xuất; không suy diễn.
+
+[INTIMACY TAG BỔ SUNG]
+- Nếu lượt chính có hành vi thật nhưng thiếu tag, được phép thêm ở CUỐI output: `<intimacy act="sex"/>` hoặc `<cum at="inside"/>` (giá trị hợp lệ như trên).
+- Chỉ bổ sung tag còn thiếu. KHÔNG tag tease/cởi đồ/cạ ngoài/chưa xâm nhập; KHÔNG lặp act đã có. Tối đa 1 act + 1 cum.
 """
     )

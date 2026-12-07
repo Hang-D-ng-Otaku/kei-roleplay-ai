@@ -6,6 +6,7 @@ import discord
 import config
 import endpoint_profiles
 import gifts
+import intimacy
 from attachments import process_attachments
 from client import bot, db
 from commands import handle_command
@@ -100,6 +101,10 @@ async def _run_request(channel, request, state):
         if True: #async with channel.typing():
             try:
                 nsfw = request["nsfw"]
+                try:
+                    await intimacy.close_scene_if_stopped(request_author.id, channel.id, user_text)
+                except Exception:
+                    logger.exception("Không đóng được intimacy scene cho user=%s", request_author.id)
                 model_info = request.get("model_info") or await get_model_for_user(request_author.id)
                 custom_gift_token = gifts.CUSTOM_GIFT_ACTIVE.set(bool(request.get("custom_gift")))
                 try:

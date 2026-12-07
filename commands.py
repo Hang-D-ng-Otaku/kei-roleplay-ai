@@ -1,9 +1,11 @@
+import json
 import re
 
 import discord
 
 import config
 import gifts
+import intimacy
 import outfits
 import identity as identity_mod
 import endpoint_profiles
@@ -84,6 +86,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
+`{config.BOT_PREFIX} stats` - Xem thống kê thân mật (DM-only, có nút tóm tắt)
 `{config.BOT_PREFIX} mood` - Xem toàn bộ trục cảm xúc (NSFW/DM kèm arousal)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
@@ -645,6 +648,153 @@ class IdentityView(discord.ui.View):
             )
 
 
+
+_INTIMACY_ACT_ORDER = ("sex", "job", "toy", "finger", "oral")
+
+
+def _intimacy_time(iso: str | None) -> str:
+    if not iso:
+        return "?"
+    try:
+        from datetime import datetime, timezone
+        when = datetime.fromisoformat(str(iso))
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return when.astimezone(config.GMT7).strftime("%H:%M %d/%m")
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _intimacy_event_label(row: dict | None) -> str:
+    if not row:
+        return "chưa có"
+    if row.get("kind") == "cum":
+        place = row.get("cum_place") or "?"
+        return f"Xuất ({intimacy.CUM_LABELS.get(place, place)})"
+    act = row.get("act") or "?"
+    return intimacy.ACT_LABELS.get(act, act)
+
+
+async def _intimacy_stats_embed(user_id: int) -> discord.Embed:
+    stats = await db.get_intimacy_stats(user_id)
+    acts = stats.get("acts") or {}
+    cums = stats.get("cums") or {}
+    lines = []
+    act_line = " · ".join(
+        f"**{intimacy.ACT_LABELS.get(act, act)}** {acts[act]}"
+        for act in _INTIMACY_ACT_ORDER if acts.get(act)
+    )
+    lines.append(act_line or "*Chưa có dữ liệu thân mật.*")
+    if cums:
+        cum_line = " · ".join(
+            f"{intimacy.CUM_LABELS.get(place, place)} {count}"
+            for place, count in sorted(cums.items(), key=lambda kv: -kv[1])
+        )
+        lines.append(f"💦 Xuất: {cum_line}")
+    last = stats.get("last")
+    if last:
+        lines.append(
+            f"🕒 Gần nhất: {_intimacy_event_label(last)} · {_intimacy_time(last.get('created_at'))}"
+        )
+    embed = discord.Embed(
+        title="💞 Thống kê thân mật",
+        description="\n".join(lines),
+        colour=discord.Colour.from_rgb(244, 143, 177),
+    )
+    embed.set_footer(text="Chỉ Sensei thấy · đọc từ DB, không gọi model")
+    return embed
+
+
+async def _intimacy_summary_embed(user_id: int) -> discord.Embed:
+    row = await db.get_latest_daily_summary(user_id)
+    if not row:
+        return discord.Embed(
+            title="📝 Tóm tắt gần đây",
+            description="*Chưa có tóm tắt nào.*",
+            colour=discord.Colour.from_rgb(149, 117, 205),
+        )
+    try:
+        payload = json.loads(row.get("summary_json") or "{}")
+    except (TypeError, ValueError, json.JSONDecodeError):
+        payload = {}
+    labels = (
+        ("facts", "Sự kiện"),
+        ("promises", "Lời hứa"),
+        ("emotional_milestones", "Cột mốc"),
+        ("h_preferences", "Sở thích"),
+    )
+    lines = []
+    for key, label in labels:
+        values = payload.get(key) if isinstance(payload, dict) else None
+        if not isinstance(values, list) or not values:
+            continue
+        shown = []
+        for value in values[:2]:
+            text = str(value).strip().replace("\n", " ")
+            if text:
+                shown.append(text[:160])
+        if shown:
+            lines.append(f"**{label}:** " + " · ".join(shown))
+    description = "\n".join(lines)[:900] or "*Chưa có nội dung tóm tắt.*"
+    embed = discord.Embed(
+        title="📝 Tóm tắt gần đây",
+        description=description,
+        colour=discord.Colour.from_rgb(149, 117, 205),
+    )
+    embed.set_footer(text="Tóm tắt mới nhất · không phải transcript")
+    return embed
+
+
+async def _intimacy_last_embed(user_id: int) -> discord.Embed:
+    events = await db.get_recent_intimacy_events(user_id, limit=8, kind=None)
+    if not events:
+        description = "*Chưa có hoạt động nào.*"
+    else:
+        description = "\n".join(
+            f"• {_intimacy_time(row.get('created_at'))} — {_intimacy_event_label(row)}"
+            for row in events
+        )
+    embed = discord.Embed(
+        title="🕒 Hoạt động gần đây",
+        description=description,
+        colour=discord.Colour.from_rgb(255, 183, 77),
+    )
+    embed.set_footer(text="8 sự kiện mới nhất")
+    return embed
+
+
+class IntimacyStatsView(discord.ui.View):
+    def __init__(self, user_id: int):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message(
+                "Uhe~ mấy số này của người khác mà...", ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="📊 Số liệu", style=discord.ButtonStyle.primary)
+    async def stats_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            embed=await _intimacy_stats_embed(self.user_id), view=self
+        )
+
+    @discord.ui.button(label="📝 Tóm tắt", style=discord.ButtonStyle.secondary)
+    async def summary_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            embed=await _intimacy_summary_embed(self.user_id), view=self
+        )
+
+    @discord.ui.button(label="🕒 Lần cuối", style=discord.ButtonStyle.secondary)
+    async def last_button(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            embed=await _intimacy_last_embed(self.user_id), view=self
+        )
+
+
 async def handle_command(message: discord.Message, user_text: str) -> bool:
     lowered = user_text.lower().strip()
     logger.info(
@@ -851,6 +1001,16 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             arousal = await affection.get_arousal(message.author.id)
             lines.append(f"💗 **Độ nứng** — {make_bar(arousal, 100.0, 10)} {arousal:.0f}/100")
         await message.channel.send("\n".join(lines))
+        return True
+
+    if lowered == "stats":
+        if message.guild is not None:
+            await message.channel.send("Uhe~ thống kê này chỉ xem trong DM thôi nha Sensei.")
+            return True
+        await message.channel.send(
+            embed=await _intimacy_stats_embed(message.author.id),
+            view=IntimacyStatsView(message.author.id),
+        )
         return True
 
     if lowered in ("affection", "bond"):
