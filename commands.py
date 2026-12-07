@@ -90,7 +90,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} stats` - Xem thống kê thân mật (mọi nơi, có nút tóm tắt)
 `{config.BOT_PREFIX} milestones` - Xem cột mốc, ngày bên nhau và sinh nhật sắp tới
 `{config.BOT_PREFIX} treasures` - Xem 10 kỷ niệm gần nhất
-`{config.BOT_PREFIX} birthday [DD/MM|clear]` - Lưu/xem/xoá sinh nhật của bạn (DM-only)
+`{config.BOT_PREFIX} birthday [DD/MM|clear]` - Lưu/xem/xoá sinh nhật của bạn
 `{config.BOT_PREFIX} promises` - Xem lời hứa còn hiệu lực từ tóm tắt gần nhất (DM-only)
 `{config.BOT_PREFIX} mood` - Xem toàn bộ trục cảm xúc (NSFW/DM kèm arousal)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
@@ -1173,9 +1173,6 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "birthday" or lowered.startswith("birthday "):
-        if message.guild is not None:
-            await message.channel.send("Uhe~ sinh nhật chỉ lưu/xem trong DM thôi nha Sensei.")
-            return True
         arg = user_text.strip()[len("birthday"):].strip()
         if not arg or arg.lower() in ("view", "xem"):
             await message.channel.send(embed=await _birthday_embed(message.author.id))

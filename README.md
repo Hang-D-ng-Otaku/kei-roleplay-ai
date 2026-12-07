@@ -291,7 +291,7 @@ require the **Manage Server** permission.
 | `!hoshino stats` | Intimacy totals (sex/job/toy/finger/oral/show, finish places) with summary/last buttons. |
 | `!hoshino milestones` | Show days together, saved milestones, birthday countdown, and the next 100-day/year mark. |
 | `!hoshino treasures` | Show the 10 latest treasure-log snippets and total experience. |
-| `!hoshino birthday [DD/MM\|clear]` | DM-only: view/set/clear your birthday (day and month only). |
+| `!hoshino birthday [DD/MM\|clear]` | View/set/clear your birthday (day and month only). |
 | `!hoshino promises` | DM-only: show up to 5 active promises from the latest daily summary/compaction. |
 | `!hoshino lust reset` | Reset your transient arousal to 0. |
 | `!hoshino speedrun` | Toggle speedrun mode (one-time bond/lust boost; disabling never removes progress). |
