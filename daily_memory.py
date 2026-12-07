@@ -226,16 +226,20 @@ async def summarize_daily_window(
     return saved
 
 
-async def summarize_previous_utc_day() -> int:
-    """Process yesterday once for every user with retained global history."""
-    now = datetime.now(timezone.utc)
-    end = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    start = end - timedelta(days=1)
+async def summarize_previous_local_day() -> int:
+    """Process yesterday in the system timezone for every user with retained history."""
+    local_now = datetime.now().astimezone()
+    end_local = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start_local = end_local - timedelta(days=1)
+    # History timestamps are stored in UTC; query the UTC equivalent of the local day.
+    start = start_local.astimezone(timezone.utc)
+    end = end_local.astimezone(timezone.utc)
 
     saved_count = 0
     user_ids = await db.get_global_history_user_ids()
     logger.info(
-        "daily_summary.batch_start window_start=%s window_end=%s user_count=%s",
+        "daily_summary.batch_start local_window=%s..%s window_start=%s window_end=%s user_count=%s",
+        start_local.isoformat(), end_local.isoformat(),
         start.isoformat(), end.isoformat(), len(user_ids),
     )
     for user_id in user_ids:
@@ -320,10 +324,10 @@ async def compact_old_daily_summaries(user_id: int, cutoff: str, *, timeout_seco
 
 
 async def daily_summary_loop(stop_event: asyncio.Event):
-    """Run once at each UTC midnight without running an immediate startup cycle."""
-    logger.info("daily_summary.worker_started schedule=00:00_UTC")
+    """Run once at each local midnight without running an immediate startup cycle."""
+    logger.info("daily_summary.worker_started schedule=00:00_local")
     while not stop_event.is_set():
-        now = datetime.now(timezone.utc)
+        now = datetime.now().astimezone()
         next_midnight = (now + timedelta(days=1)).replace(
             hour=0, minute=0, second=0, microsecond=0
         )
@@ -345,8 +349,8 @@ async def daily_summary_loop(stop_event: asyncio.Event):
                 pass
 
         try:
-            logger.info("daily_summary.cycle_start target=00:00_UTC")
-            await summarize_previous_utc_day()
+            logger.info("daily_summary.cycle_start target=00:00_local")
+            await summarize_previous_local_day()
             cutoff = (datetime.now(timezone.utc) - timedelta(days=DAILY_SUMMARY_KEEP_DAYS)).isoformat()
             for user_id in await db.get_global_history_user_ids():
                 try:

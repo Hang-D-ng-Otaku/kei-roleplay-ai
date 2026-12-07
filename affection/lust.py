@@ -8,7 +8,7 @@ Mô hình 2 lớp giống game hentai:
   * Arousal - hưng phấn TỨC THỜI 0..100, decay theo half-life, reset khi climax.
 
 Tag model được hiểu:
-  <lust_change amount="+1"/>      đổi cấp lust (mỗi tag tối đa ±LUST_TAG_MAX, cap/ngày)
+  <lust_change amount="+1"/>      đổi cấp lust (mỗi tag tối đa ±LUST_TAG_MAX, không cap/ngày)
   <arousal_change amount="+20"/>  cộng/trừ arousal (tối đa ±AROUSAL_TAG_MAX mỗi tag)
   <climax/>                       reset arousal về 0 (legacy <lust/> cũng hiểu)
   <aroused/>                      legacy, chỉ bị strip

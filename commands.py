@@ -910,10 +910,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             else:
                 _need = float(config.lust_level_need(lust_level + 1))
                 _shown = min(_lewd["points"], _need)
-                if _lewd["points"] >= _need:
-                    _cap = " (đủ điểm · cap/ngày)"
-                else:
-                    _cap = f" → lv{lust_level + 1}"
+                _cap = f" → lv{lust_level + 1}"
             parts.append(
                 f"💦 **Độ dâm** — {make_bar(_shown, _need, 10)} {_shown:.0f}/{_need:.0f}{_cap}"
             )

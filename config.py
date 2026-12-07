@@ -409,7 +409,7 @@ LUST_LEVEL_DESC = {
     5: "dâm cực, gần như lúc nào cũng nghĩ tới",
 }
 LUST_TAG_MAX = 1              # 1 tag chỉ đổi tối đa 1 cấp
-LUST_DAILY_CAP = 2           # tối đa +2 cấp/ngày/user (chống spam)
+LUST_DAILY_CAP = 0           # legacy: đã bỏ cap cấp/ngày
 LUST_DECAY_PER_DAY = 0.0
 LUST_CURVE_BASE = 20.0          # ngưỡng parabol: tổng điểm tới cấp n = BASE * n^2
 LUST_INTIMACY_PER_LEVEL = 100.0  # legacy (không còn dùng để tính cấp)

@@ -691,35 +691,24 @@ class Database:
             await db.commit()
 
     async def add_lust_level(self, user_id: int, delta: int) -> int:
-        """Change the persistent level (per-tag and per-day clamps). Returns the new level."""
+        """Change the persistent level (per-tag clamp only). Returns the new level."""
         delta = max(-int(C.LUST_TAG_MAX), min(int(C.LUST_TAG_MAX), int(delta)))
         if delta == 0:
             return await self.get_lust_level(user_id)
-        day = datetime.now(timezone.utc).date().isoformat()
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
             async with db.execute(
-                "SELECT lust_level, lust_day, lust_gained FROM user_lust WHERE user_id = ?", (user_id,)
+                "SELECT lust_level FROM user_lust WHERE user_id = ?", (user_id,)
             ) as cur:
                 row = await cur.fetchone()
             current = int(row["lust_level"] or 0) if row else 0
-            gained = int(row["lust_gained"] or 0) if row and row["lust_day"] == day else 0
-            if delta > 0:
-                room = int(C.LUST_DAILY_CAP) - gained
-                if room <= 0:
-                    return current
-                delta = min(delta, room)
             new_level = max(0, min(int(C.LUST_MAX_LEVEL), current + delta))
-            applied = new_level - current
-            if delta > 0 and applied > 0:
-                gained += applied
             await db.execute(
-                """INSERT INTO user_lust (user_id, lust_level, lust_day, lust_gained, updated_at)
-                   VALUES (?, ?, ?, ?, ?)
+                """INSERT INTO user_lust (user_id, lust_level, updated_at)
+                   VALUES (?, ?, ?)
                    ON CONFLICT(user_id) DO UPDATE SET lust_level=excluded.lust_level,
-                       lust_day=excluded.lust_day, lust_gained=excluded.lust_gained,
                        updated_at=excluded.updated_at""",
-                (user_id, new_level, day, gained, datetime.now(timezone.utc).isoformat()),
+                (user_id, new_level, datetime.now(timezone.utc).isoformat()),
             )
             await db.commit()
         return new_level
@@ -738,7 +727,7 @@ class Database:
         }
 
     async def add_lewd(self, user_id: int, points: float) -> dict:
-        """Cong/tru diem dam. Du nguong -> +Lust (daily cap); tut duoi 0 -> -Lust."""
+        """Cong/tru diem dam. Du nguong -> +Lust; tut duoi 0 -> -Lust."""
         points = float(points)
         if points == 0:
             return await self.get_lewd(user_id)
@@ -747,26 +736,20 @@ class Database:
         def _need(lv: int) -> float:
             return max(1.0, float(C.lust_level_need(lv)))
         now = datetime.now(timezone.utc)
-        day = now.date().isoformat()
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
             async with db.execute(
-                "SELECT lust_level, lust_day, lust_gained, lewd_points FROM user_lust WHERE user_id = ?",
+                "SELECT lust_level, lewd_points FROM user_lust WHERE user_id = ?",
                 (user_id,),
             ) as cur:
                 row = await cur.fetchone()
             level = int(row["lust_level"] or 0) if row else 0
-            gained = int(row["lust_gained"] or 0) if row and row["lust_day"] == day else 0
             pts = float(row["lewd_points"] or 0.0) if row else 0.0
             pts += points
             levels = 0
             while level < max_lv and pts >= _need(level + 1):
-                if int(C.LUST_DAILY_CAP) - gained <= 0:
-                    pts = _need(level + 1)  # day full, giu san cho ngay mai
-                    break
                 pts -= _need(level + 1)
                 level += 1
-                gained += 1
                 levels += 1
             while pts < 0 and level > 0:
                 pts += _need(level)
@@ -777,14 +760,13 @@ class Database:
             if level >= max_lv:
                 pts = min(pts, _need(max_lv))
             await db.execute(
-                """INSERT INTO user_lust (user_id, lust_level, lust_day, lust_gained, lewd_points, last_intimacy_at, lewd_curve, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                """INSERT INTO user_lust (user_id, lust_level, lewd_points, last_intimacy_at, lewd_curve, updated_at)
+                   VALUES (?, ?, ?, ?, 1, ?)
                    ON CONFLICT(user_id) DO UPDATE SET lust_level=excluded.lust_level,
-                       lust_day=excluded.lust_day, lust_gained=excluded.lust_gained,
                        lewd_points=excluded.lewd_points, lewd_curve=1,
                        last_intimacy_at=COALESCE(excluded.last_intimacy_at, user_lust.last_intimacy_at),
                        updated_at=excluded.updated_at""",
-                (user_id, level, day, gained, pts,
+                (user_id, level, pts,
                  now.isoformat() if points > 0 else None, now.isoformat()),
             )
             await db.commit()
