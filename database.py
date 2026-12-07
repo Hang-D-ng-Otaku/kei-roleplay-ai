@@ -696,6 +696,13 @@ class Database:
 
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
+            # Đổi kênh = đóng scene cũ. Reflection không được đóng scene hiện tại.
+            if source == "main":
+                await db.execute(
+                    """UPDATE intimacy_scenes SET closed_at = ?
+                       WHERE user_id = ? AND channel_id <> ? AND closed_at IS NULL""",
+                    (now_iso, user_id, channel_id),
+                )
             async with db.execute(
                 """SELECT * FROM intimacy_scenes
                    WHERE user_id = ? AND channel_id = ? AND closed_at IS NULL
@@ -719,6 +726,18 @@ class Database:
                         (now_iso, scene["id"]),
                     )
                     scene = None
+
+            if scene is None and source == "reflection":
+                async with db.execute(
+                    """SELECT 1 FROM intimacy_scenes
+                       WHERE user_id = ? AND channel_id <> ? AND closed_at IS NULL
+                       LIMIT 1""",
+                    (user_id, channel_id),
+                ) as cur:
+                    other_open = await cur.fetchone()
+                if other_open:
+                    await db.commit()
+                    return {"scene_id": None, "acts_added": [], "cums_added": []}
 
             if scene is None:
                 cursor = await db.execute(
@@ -783,6 +802,17 @@ class Database:
             "acts_added": added_acts,
             "cums_added": added_cums,
         }
+
+    async def close_all_intimacy_scenes(self, user_id: int) -> bool:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                """UPDATE intimacy_scenes SET closed_at = ?
+                   WHERE user_id = ? AND closed_at IS NULL""",
+                (now_iso, user_id),
+            )
+            await db.commit()
+            return bool(cur.rowcount)
 
     async def close_intimacy_scene(self, user_id: int, channel_id: int) -> bool:
         now_iso = datetime.now(timezone.utc).isoformat()

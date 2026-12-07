@@ -129,7 +129,7 @@ async def close_scene_if_stopped(user_id: int, channel_id: int, text: str) -> bo
         return False
     from client import db
 
-    closed = await db.close_intimacy_scene(user_id, channel_id)
+    closed = await db.close_all_intimacy_scenes(user_id)
     if closed:
         logger.info("[intimacy] scene closed by explicit stop user=%s channel=%s", user_id, channel_id)
     return closed
