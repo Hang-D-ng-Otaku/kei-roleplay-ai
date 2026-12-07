@@ -490,12 +490,14 @@ async def call_model(
                 ).strip() or "..."
 
                 # Intimacy stats: tag là control data, không bao giờ hiện ra Discord.
-                try:
-                    await intimacy.record_tags(
-                        author.id, channel.id, message_id, final_reply, source="main"
-                    )
-                except Exception:
-                    logger.exception("Không ghi được intimacy event cho user=%s", author.id)
+                # SFW không ghi nhận intimacy, kể cả khi model lỡ phát tag.
+                if nsfw:
+                    try:
+                        await intimacy.record_tags(
+                            author.id, channel.id, message_id, final_reply, source="main"
+                        )
+                    except Exception:
+                        logger.exception("Không ghi được intimacy event cho user=%s", author.id)
 
                 # Arousal (transient) + Lust (persistent level)
                 lust_tags = affection.parse_lust_tags(final_reply)

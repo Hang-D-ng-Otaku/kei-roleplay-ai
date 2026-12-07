@@ -527,11 +527,14 @@ class AffectionManager:
         )
 
         arousal_level = int(ctx.get("arousal_level", 0) or 0)
+        arousal_value = float(ctx.get("arousal_value", 0.0) or 0.0)
+        if not nsfw:
+            lines.append(
+                f"Arousal lv{arousal_level} ({arousal_value:.0f}/100, tạm thời). "
+                "Dùng Lust nền + Arousal để chọn cách từ chối; giữ không khí SFW trong sáng, KHÔNG lái sang 18+."
+            )
         if arousal_level:
-            arousal_value = float(ctx.get("arousal_value", 0.0) or 0.0)
-            if not nsfw:
-                lines.append("Đang hơi ngại/hưng nhẹ. Giữ không khí SFW trong sáng, KHÔNG lái sang 18+.")
-            else:
+            if nsfw:
                 speedrun = bool(ctx.get("speedrun"))
                 bond_threshold = SPEEDRUN_NSFW_BOND_THRESHOLD if speedrun else AFFECTION_AROUSED_BOND_THRESHOLD
                 bond_allows_proactive = ctx.get("bond_value", 0.0) >= bond_threshold

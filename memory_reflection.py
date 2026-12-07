@@ -142,13 +142,14 @@ async def reflect_and_update_memory(
             clean_content, _ = split_reasoning(response.choices[0].message.content)
             clean_content = clean_content.strip()
 
-            # Reflection được phép bổ sung tag còn thiếu; code dedupe theo scene.
-            try:
-                await intimacy.record_tags(
-                    author.id, channel_id, turn_id, clean_content, source="reflection"
-                )
-            except Exception:
-                logger.exception("Reflection không ghi được intimacy cho author_id=%s", author.id)
+            # Reflection chỉ được bổ sung tag thiếu trong NSFW; SFW bỏ qua.
+            if allow_h_preference:
+                try:
+                    await intimacy.record_tags(
+                        author.id, channel_id, turn_id, clean_content, source="reflection"
+                    )
+                except Exception:
+                    logger.exception("Reflection không ghi được intimacy cho author_id=%s", author.id)
             clean_content = intimacy.strip_tags(clean_content)
             if not clean_content:
                 return
