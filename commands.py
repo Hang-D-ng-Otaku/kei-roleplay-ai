@@ -711,7 +711,6 @@ async def _intimacy_stats_embed(user_id: int) -> discord.Embed:
         description="\n".join(lines),
         colour=discord.Colour.from_rgb(244, 143, 177),
     )
-    embed.set_footer(text="Đọc từ DB · không gọi model")
     return embed
 
 
@@ -825,7 +824,6 @@ async def _milestones_embed(user_id: int, include_nsfw: bool = False) -> discord
         description="\n".join(lines)[:3500],
         colour=discord.Colour.from_rgb(244, 143, 177),
     )
-    embed.set_footer(text="Đọc từ DB · không gọi model")
     return embed
 
 
