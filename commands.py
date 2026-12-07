@@ -87,7 +87,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
-`{config.BOT_PREFIX} stats` - Xem thống kê thân mật (DM-only, có nút tóm tắt)
+`{config.BOT_PREFIX} stats` - Xem thống kê thân mật (mọi nơi, có nút tóm tắt)
 `{config.BOT_PREFIX} milestones` - Xem cột mốc, ngày bên nhau và sinh nhật sắp tới
 `{config.BOT_PREFIX} treasures` - Xem 10 kỷ niệm gần nhất
 `{config.BOT_PREFIX} birthday [DD/MM|clear]` - Lưu/xem/xoá sinh nhật của bạn (DM-only)
@@ -711,7 +711,7 @@ async def _intimacy_stats_embed(user_id: int) -> discord.Embed:
         description="\n".join(lines),
         colour=discord.Colour.from_rgb(244, 143, 177),
     )
-    embed.set_footer(text="Chỉ Sensei thấy · đọc từ DB, không gọi model")
+    embed.set_footer(text="Đọc từ DB · không gọi model")
     return embed
 
 
@@ -1149,9 +1149,6 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "stats":
-        if message.guild is not None:
-            await message.channel.send("Uhe~ thống kê này chỉ xem trong DM thôi nha Sensei.")
-            return True
         await message.channel.send(
             embed=await _intimacy_stats_embed(message.author.id),
             view=IntimacyStatsView(message.author.id),

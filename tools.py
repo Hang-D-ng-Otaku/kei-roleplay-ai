@@ -285,6 +285,11 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         new_memory = await db.apply_memory_diff(author_id, add=add, remove=remove)
         if relationship_touched:
             special.invalidate(author_id)
+        try:
+            import memories
+            await memories.sync_memory_milestones(author_id)
+        except Exception:
+            logger.exception("Không ghi được confession/relationship milestone cho user=%s", author_id)
         logger.info(
             "Đã cập nhật memory (diff) cho author_id=%s: add=%s remove=%s", author_id, add, remove
         )

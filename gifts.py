@@ -133,11 +133,18 @@ async def _log(user_id, key, custom_text, bond_delta):
         )
         await conn.commit()
     try:
-        from memories import record_gift
-        label = custom_text or str(key or "").removeprefix("lust:")
+        from memories import record_first_date, record_gift, record_ring_given
+        gift_key = str(key or "")
+        gift = CATALOG.get(gift_key)
+        label = custom_text or (gift.name if gift else gift_key.removeprefix("lust:"))
         await record_gift(user_id, label)
+        lowered = f"{gift_key} {label or ''}".lower()
+        if gift_key == "nhan" or "nhẫn" in lowered:
+            await record_ring_given(user_id, label)
+        if gift_key == "hen":
+            await record_first_date(user_id, "Sensei mời Hoshino đi chơi")
     except Exception:
-        logger.exception("[gifts] first-gift milestone failed user=%s", user_id)
+        logger.exception("[gifts] gift milestone failed user=%s", user_id)
 
 
 async def _custom_count(user_id, day):

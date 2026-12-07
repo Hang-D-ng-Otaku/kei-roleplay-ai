@@ -53,8 +53,8 @@ and stop.
   API keys and automatic key rotation) and pick a model from a dropdown.
 - **Tool calling** — web search, web crawling, history search, memory updates, and lore/wiki reading.
 - **Gift system** — give Hoshino curated or free-form gifts that affect bond/mood/relationship.
-- **Milestones & treasures** — automatic first-meet, bond, intimacy, gift, and anniversary milestones;
-  a treasure log fed by positive experience events; birthday countdown; and a promise tracker.
+- **Milestones & treasures** — automatic first-meet, confession, lover, date, kiss, ring, bond,
+  intimacy, gift, and anniversary milestones; a treasure log; birthday countdown; and promise tracker.
 - **Speedrun mode** — optional accelerated bonding for users who want to fast-forward the relationship.
 - **MCSS-ready** — fake "server started" log lines for the panel plus `/stop` and `/restart`
   HTTP endpoints, and a live console.
@@ -288,7 +288,7 @@ require the **Manage Server** permission.
 | `!hoshino forget` | Wipe your memory, identity, personalization, global history, bond and relationship. |
 | `!hoshino reasoning` | Show the most recent reasoning trace for this channel (if the model emits one). |
 | `!hoshino affection` | Show mood, bond, lust, experience, relationship axes and special relationship. |
-| `!hoshino stats` | DM-only intimacy totals (sex/job/toy/finger/oral/show, finish places) with summary/last buttons. |
+| `!hoshino stats` | Intimacy totals (sex/job/toy/finger/oral/show, finish places) with summary/last buttons. |
 | `!hoshino milestones` | Show days together, saved milestones, birthday countdown, and the next 100-day/year mark. |
 | `!hoshino treasures` | Show the 10 latest treasure-log snippets and total experience. |
 | `!hoshino birthday [DD/MM\|clear]` | DM-only: view/set/clear your birthday (day and month only). |
@@ -399,6 +399,7 @@ Relevant hidden tags (never shown to the user):
 <climax/>
 <experience_change amount="+1"/>
 <intimacy act="show"/>
+<milestone key="date|kiss|ring"/>
 ```
 
 Use `!hoshino affection` to inspect the current state, `!hoshino lust reset` to clear arousal, and

@@ -64,6 +64,7 @@ OUTPUT_TAGS_COMMON = """## Tag Output Nội bộ
 - Quan hệ đặc biệt: chỉ khi Bond đủ cao + cột mốc rõ, dùng update_memory thêm dòng Relationship: <nhãn> | <mô tả> (vd Relationship: tri kỷ | luôn ở bên Sensei).
   * CẤM đặt khi Bond thấp, CẤM bịa, KHÔNG nhắc tag/nhãn này cho Sensei.
 - Quan hệ dài hạn: <rel>trust+3 tension-2 | lý do</rel> — trục: trust, respect, tension, playfulness, ease, openness (mỗi trục ±15, tối đa 3 trục/lượt). Dùng khi cách đối xử với Sensei đổi lâu dài (mất tin, tôn trọng hơn, đề phòng...), KHÔNG dùng cho cảm xúc tức thời (dùng <mood>), KHÔNG cho Sensei thấy.
+- Cột mốc (KHÔNG cho Sensei thấy, CUỐI output, tối đa 1 tag/lượt, chỉ khi ĐÃ xảy ra thật): <milestone key="date"/>, <milestone key="kiss"/>, <milestone key="ring"/>. date = hẹn hò thật; kiss = hôn môi thật; ring = trao nhẫn thật. KHÔNG tag tease/tưởng tượng.
 """
 
 OUTPUT_TAGS_SFW = OUTPUT_TAGS_COMMON + """- Experience: <experience_change amount="X"/> (X dương: kỷ niệm/lời hứa/cột mốc đáng nhớ). Chỉ tăng, KHÔNG nhắc Sensei.

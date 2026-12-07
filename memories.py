@@ -40,10 +40,38 @@ _TITLES = {
     "first_creampie": "Lần đầu xuất trong",
     "first_mouth": "Lần đầu xuất vào miệng",
     "first_show": "Lần đầu show hàng",
+    "first_confession": "Lần đầu tỏ tình",
+    "first_lover": "Thành người yêu",
+    "first_date": "Lần đầu hẹn hò",
+    "first_kiss": "Lần đầu hôn",
+    "first_special": "Quan hệ đặc biệt",
+    "ring_given": "Được Sensei tặng nhẫn",
 }
 NSFW_MILESTONE_KEYS = {
     "first_intimacy", "first_sex", "first_oral", "first_toy", "first_finger",
     "first_job", "first_finish", "first_creampie", "first_mouth", "first_show",
+}
+_CONFESSION_RE = re.compile(r"(tỏ\s*tình|to\s*tinh|confess(?:ion|ed)?)", re.IGNORECASE)
+_LOVER_RE = re.compile(
+    r"(người\s*yêu|nguoi\s*yeu|lover|boyfriend|girlfriend|yêu\s*nhau|anh\s*yêu|em\s*yêu)",
+    re.IGNORECASE,
+)
+_MILESTONE_TAG_RE = re.compile(r"<milestone\b[^>]*?/?>", re.IGNORECASE)
+_MILESTONE_KEY_RE = re.compile(r"key\s*=\s*['\"]([^'\"]+)['\"]", re.IGNORECASE)
+_MILESTONE_KEY_MAP = {
+    "confession": "first_confession",
+    "first_confession": "first_confession",
+    "lover": "first_lover",
+    "first_lover": "first_lover",
+    "date": "first_date",
+    "first_date": "first_date",
+    "kiss": "first_kiss",
+    "first_kiss": "first_kiss",
+    "ring": "ring_given",
+    "first_ring": "ring_given",
+    "ring_given": "ring_given",
+    "special": "first_special",
+    "first_special": "first_special",
 }
 
 
@@ -253,6 +281,7 @@ async def ensure_milestones(user_id: int, bond: float | None = None, force: bool
             )
 
         await sync_intimacy_milestones(uid, since=reset_at)
+        await sync_memory_milestones(uid)
         _CACHE[uid] = time.monotonic()
     except Exception:
         logger.exception("[memories] ensure failed user=%s", uid)
@@ -279,6 +308,69 @@ async def pending_prompt_line(
 async def record_gift(user_id: int, gift_name: str = "") -> bool:
     detail = f"Sensei tặng {_clean_detail(gift_name, 60)}" if gift_name else ""
     return await record_milestone(int(user_id), "first_gift", detail=detail)
+
+
+async def record_first_date(user_id: int, detail: str = "Buổi hẹn hò đầu tiên") -> bool:
+    return await record_milestone(int(user_id), "first_date", detail=detail)
+
+
+async def record_ring_given(user_id: int, gift_name: str = "") -> bool:
+    detail = f"Sensei tặng {_clean_detail(gift_name, 60)}" if gift_name else "Sensei trao nhẫn"
+    return await record_milestone(int(user_id), "ring_given", detail=detail)
+
+
+def parse_milestone_tags(text: str) -> list[str]:
+    keys: list[str] = []
+    for match in _MILESTONE_TAG_RE.finditer(text or ""):
+        key_match = _MILESTONE_KEY_RE.search(match.group(0))
+        if not key_match:
+            continue
+        event_key = _MILESTONE_KEY_MAP.get(key_match.group(1).strip().lower())
+        if event_key and event_key not in keys:
+            keys.append(event_key)
+    return keys
+
+
+def strip_tags(text: str) -> str:
+    return _MILESTONE_TAG_RE.sub("", text or "").strip()
+
+
+async def record_tags(user_id: int, text: str, source: str = "main") -> list[str]:
+    inserted = []
+    for event_key in parse_milestone_tags(text):
+        detail = {
+            "first_confession": "Sensei đã tỏ tình",
+            "first_lover": "Hai người chính thức thành đôi",
+            "first_date": "Buổi hẹn hò đầu tiên",
+            "first_kiss": "Nụ hôn đầu tiên",
+            "ring_given": "Sensei trao nhẫn",
+        }.get(event_key, "")
+        if await record_milestone(int(user_id), event_key, detail=detail, source=source):
+            inserted.append(event_key)
+    return inserted
+
+
+async def sync_memory_milestones(user_id: int) -> None:
+    """Hook the existing confession/lover/special-relationship features into the log."""
+    uid = int(user_id)
+    db = _db()
+    text = await db.get_memory(uid) or ""
+    if _CONFESSION_RE.search(text):
+        await record_milestone(uid, "first_confession", detail="Sensei đã tỏ tình")
+    if _LOVER_RE.search(text):
+        await record_milestone(uid, "first_lover", detail="Hai người chính thức thành đôi")
+
+    try:
+        from affection import special
+        info = special.get(uid)
+    except Exception:
+        info = None
+    if info:
+        label = _clean_detail(info.get("label"), 60)
+        desc = _clean_detail(info.get("desc"), 80)
+        await record_milestone(uid, "first_special", detail=label or desc)
+        if _LOVER_RE.search(f"{label} {desc}"):
+            await record_milestone(uid, "first_lover", detail=label or desc)
 
 
 async def record_treasure(

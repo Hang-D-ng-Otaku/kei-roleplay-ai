@@ -58,18 +58,19 @@ _CONTROL_TAG_RE = re.compile(
     r"|</:?mood\s*>"
     r"|<sleep\b.*?</sleep\s*>|<sleep\s*/>"
     r"|<wake\s*/>|<wake>\s*</wake\s*>"
-    r"|<intimacy\b[^>]*?/?>|<(?:cum|finish)\b[^>]*?/?>",
+    r"|<intimacy\b[^>]*?/?>|<(?:cum|finish)\b[^>]*?/?>"
+    r"|<milestone\b[^>]*?/?>",
     re.IGNORECASE | re.DOTALL,
 )
-_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake|intimacy|cum|finish)\b.*$", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake|intimacy|cum|finish|milestone)\b.*$", re.IGNORECASE | re.DOTALL)
 _CONTROL_TAG_OPEN_RE = re.compile(
-    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake|intimacy|cum|finish)\b|</?:?mood\b|<:mood\b",
+    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake|intimacy|cum|finish|milestone)\b|</?:?mood\b|<:mood\b",
     re.IGNORECASE,
 )
 _CONTROL_TAG_PREFIXES = (
     "<mood", "<shocked", "<bond", "<aroused", "<arousal_change", "<lust_change", "<lust", "<climax",
     "<experience_change", "<bond_change", "</mood", "</:mood", "<:mood", "<sleep", "</sleep", "<wake", "</wake",
-    "<intimacy", "<cum", "<finish",
+    "<intimacy", "<cum", "<finish", "<milestone",
 )
 
 
@@ -489,6 +490,10 @@ async def call_model(
                     turn_id=message_id,
                     stats_out=_stats,
                 ).strip() or "..."
+                try:
+                    await memories.record_tags(author.id, final_reply, source="main")
+                except Exception:
+                    logger.exception("Không ghi được milestone tag cho user=%s", author.id)
 
                 # Intimacy stats: tag là control data, không bao giờ hiện ra Discord.
                 # SFW không ghi nhận intimacy, kể cả khi model lỡ phát tag.
@@ -547,7 +552,9 @@ async def call_model(
                     await affection.decrement_experience(author.id, abs(exp_change))
                     logger.info("[experience] Decremented for user=%s by %+g", author.id, abs(exp_change))
                 final_reply = strip_speaker_prefix(
-                    affection.strip_experience_tags(intimacy.strip_tags(final_reply))
+                    memories.strip_tags(
+                        affection.strip_experience_tags(intimacy.strip_tags(final_reply))
+                    )
                 ).strip() or "..."
                 if exp_change > 0:
                     try:
