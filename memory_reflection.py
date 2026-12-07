@@ -2,6 +2,7 @@ import asyncio
 
 import config
 import intimacy
+import memories
 from affection import affection
 from affection import mood as mood_mod
 from client import client_ai, db
@@ -148,6 +149,7 @@ async def reflect_and_update_memory(
                     await intimacy.record_tags(
                         author.id, channel_id, turn_id, clean_content, source="reflection"
                     )
+                    await memories.sync_intimacy_milestones(author.id)
                 except Exception:
                     logger.exception("Reflection không ghi được intimacy cho author_id=%s", author.id)
             clean_content = intimacy.strip_tags(clean_content)

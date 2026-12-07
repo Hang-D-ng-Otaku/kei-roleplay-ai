@@ -6,6 +6,7 @@ import discord
 import config
 import gifts
 import intimacy
+import memories
 import outfits
 import identity as identity_mod
 import endpoint_profiles
@@ -87,6 +88,10 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
 `{config.BOT_PREFIX} stats` - Xem thống kê thân mật (DM-only, có nút tóm tắt)
+`{config.BOT_PREFIX} milestones` - Xem cột mốc, ngày bên nhau và sinh nhật sắp tới
+`{config.BOT_PREFIX} treasures` - Xem 10 kỷ niệm gần nhất
+`{config.BOT_PREFIX} birthday [DD/MM|clear]` - Lưu/xem/xoá sinh nhật của bạn (DM-only)
+`{config.BOT_PREFIX} promises` - Xem lời hứa còn hiệu lực từ tóm tắt gần nhất (DM-only)
 `{config.BOT_PREFIX} mood` - Xem toàn bộ trục cảm xúc (NSFW/DM kèm arousal)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
@@ -684,7 +689,12 @@ async def _intimacy_stats_embed(user_id: int) -> discord.Embed:
         f"**{intimacy.ACT_LABELS.get(act, act)}** {acts[act]}"
         for act in _INTIMACY_ACT_ORDER if acts.get(act)
     )
-    lines.append(act_line or "*Chưa có dữ liệu thân mật.*")
+    if act_line:
+        lines.append(act_line)
+    elif not acts.get("show"):
+        lines.append("*Chưa có dữ liệu thân mật.*")
+    if acts.get("show"):
+        lines.append(f"👀 Show: **{acts['show']}**")
     if cums:
         cum_line = " · ".join(
             f"{intimacy.CUM_LABELS.get(place, place)} {count}"
@@ -760,6 +770,140 @@ async def _intimacy_last_embed(user_id: int) -> discord.Embed:
         colour=discord.Colour.from_rgb(255, 183, 77),
     )
     embed.set_footer(text="8 sự kiện mới nhất")
+    return embed
+
+
+def _countdown(days: int | None) -> str:
+    if days is None:
+        return "?"
+    return "hôm nay" if days == 0 else f"còn {days} ngày"
+
+
+async def _milestones_embed(user_id: int, include_nsfw: bool = False) -> discord.Embed:
+    await memories.ensure_milestones(user_id, bond=affection.get_bond(user_id))
+    all_rows = await memories.get_milestones(user_id, limit=24)
+    rows = [
+        row for row in all_rows
+        if include_nsfw or row.get("event_key") not in memories.NSFW_MILESTONE_KEYS
+    ]
+    hidden = len(rows) < len(all_rows)
+    rows = rows[:8]
+    upcoming = await memories.upcoming_dates(user_id)
+    lines = [f"💞 Bên nhau: **{upcoming['days_together']} ngày**"]
+
+    birthday = upcoming.get("birthday")
+    if birthday:
+        lines.append(
+            f"🎂 Sinh nhật Sensei: **{birthday['day']:02d}/{birthday['month']:02d}** — "
+            f"{_countdown(birthday['days_left'])}"
+        )
+    else:
+        lines.append(
+            f"🎂 Sinh nhật: *chưa lưu* — dùng `{config.BOT_PREFIX} birthday DD/MM`"
+        )
+
+    next_100 = upcoming["next_100"]
+    lines.append(f"⏳ Mốc tiếp theo: **{next_100['days']} ngày** — {_countdown(next_100['days_left'])}")
+    next_365 = upcoming["next_365"]
+    if next_365["days"] != next_100["days"]:
+        lines.append(f"🎉 1 năm: **{next_365['days']} ngày** — {_countdown(next_365['days_left'])}")
+
+    if rows:
+        lines.append("")
+        lines.append("**Đã ghi nhận:**")
+        for row in rows:
+            title = str(row.get("title") or "?").strip()
+            lines.append(f"• {_intimacy_time(row.get('created_at'))} — {title}")
+    else:
+        lines.append("")
+        lines.append("*Chưa có cột mốc nào.*")
+    if hidden:
+        lines.append("*Một số cột mốc riêng tư được ẩn.*")
+
+    embed = discord.Embed(
+        title="🏅 Cột mốc của hai người",
+        description="\n".join(lines)[:3500],
+        colour=discord.Colour.from_rgb(244, 143, 177),
+    )
+    embed.set_footer(text="Đọc từ DB · không gọi model")
+    return embed
+
+
+async def _treasures_embed(user_id: int, include_nsfw: bool = False) -> discord.Embed:
+    all_rows = await memories.get_treasures(user_id, limit=30)
+    filtered = [
+        row for row in all_rows
+        if include_nsfw or "nsfw" not in str(row.get("source") or "").lower()
+    ]
+    rows = filtered[:10]
+    hidden = len(filtered) < len(all_rows)
+    exp = await affection.get_experience(user_id)
+    lines = [f"✨ Tổng kỷ niệm vặt: **{exp:.1f}**", ""]
+    if rows:
+        for row in rows:
+            amount = float(row.get("amount") or 0.0)
+            detail = str(row.get("detail") or "").strip().replace("\n", " ")[:120]
+            lines.append(
+                f"• {_intimacy_time(row.get('created_at'))} — **{amount:+g}**"
+                + (f" · {detail}" if detail else "")
+            )
+    else:
+        lines.append("*Chưa có kỷ niệm nào.*")
+    if hidden:
+        lines.append("*Một số kỷ niệm riêng tư được ẩn.*")
+    embed = discord.Embed(
+        title="💎 Kỷ niệm gần đây",
+        description="\n".join(lines)[:3500],
+        colour=discord.Colour.from_rgb(255, 183, 77),
+    )
+    embed.set_footer(text="10 kỷ niệm mới nhất · đọc từ DB")
+    return embed
+
+
+async def _promises_embed(user_id: int) -> discord.Embed:
+    promises = await memories.get_promises(user_id, limit=5)
+    if not promises:
+        description = (
+            "*Chưa có lời hứa nào trong tóm tắt gần nhất.*\n"
+            "Daily summary chạy lúc 00:00 giờ địa phương; thử lại sau khi có tóm tắt nha."
+        )
+    else:
+        lines = []
+        for promise in promises:
+            line = f"• {promise['text']}"
+            if promise.get("expires_at"):
+                line += f" *(hết hạn {promise['expires_at']})*"
+            lines.append(line)
+        description = "\n".join(lines)[:3500]
+    embed = discord.Embed(
+        title="🤝 Lời hứa còn hiệu lực",
+        description=description,
+        colour=discord.Colour.from_rgb(149, 117, 205),
+    )
+    embed.set_footer(text="Đọc từ daily summary · không gọi model")
+    return embed
+
+
+async def _birthday_embed(user_id: int) -> discord.Embed:
+    status = await memories.birthday_status(user_id)
+    if not status:
+        description = (
+            "*Chưa lưu sinh nhật.*\n"
+            f"Dùng `{config.BOT_PREFIX} birthday DD/MM` để lưu, ví dụ `{config.BOT_PREFIX} birthday 14/02`."
+        )
+    else:
+        upcoming = await memories.upcoming_dates(user_id)
+        description = (
+            f"🎂 Sinh nhật: **{status['text']}**\n"
+            f"⏳ {_countdown(status['days_left'])}\n"
+            f"💞 Bên nhau: **{upcoming['days_together']} ngày**"
+        )
+    embed = discord.Embed(
+        title="🎂 Sinh nhật của Sensei",
+        description=description,
+        colour=discord.Colour.from_rgb(255, 138, 128),
+    )
+    embed.set_footer(text="Chỉ lưu ngày/tháng · DM-only")
     return embed
 
 
@@ -896,6 +1040,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         await db.clear_personalization(message.author.id)
         await db.clear_identity(message.author.id)
         await db.clear_global_history(message.author.id)
+        await memories.forget(message.author.id)
         from affection import bond, special
         await bond.clear_bond(message.author.id)
         special.invalidate(message.author.id)
@@ -1011,6 +1156,48 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             embed=await _intimacy_stats_embed(message.author.id),
             view=IntimacyStatsView(message.author.id),
         )
+        return True
+
+    if lowered in ("milestones", "milestone"):
+        include_nsfw = message.guild is None or bool(getattr(message.channel, "nsfw", False))
+        await message.channel.send(
+            embed=await _milestones_embed(message.author.id, include_nsfw=include_nsfw)
+        )
+        return True
+
+    if lowered in ("treasures", "treasure"):
+        include_nsfw = message.guild is None or bool(getattr(message.channel, "nsfw", False))
+        await message.channel.send(
+            embed=await _treasures_embed(message.author.id, include_nsfw=include_nsfw)
+        )
+        return True
+
+    if lowered == "promises":
+        if message.guild is not None:
+            await message.channel.send("Uhe~ chuyện lời hứa chỉ xem trong DM thôi nha Sensei.")
+            return True
+        await message.channel.send(embed=await _promises_embed(message.author.id))
+        return True
+
+    if lowered == "birthday" or lowered.startswith("birthday "):
+        if message.guild is not None:
+            await message.channel.send("Uhe~ sinh nhật chỉ lưu/xem trong DM thôi nha Sensei.")
+            return True
+        arg = user_text.strip()[len("birthday"):].strip()
+        if not arg or arg.lower() in ("view", "xem"):
+            await message.channel.send(embed=await _birthday_embed(message.author.id))
+            return True
+        if arg.lower() in ("clear", "xoa", "xoá", "reset"):
+            await memories.clear_birthday(message.author.id)
+            await message.channel.send("Đã xoá sinh nhật rồi nha Sensei.")
+            return True
+        stored = await memories.set_birthday(message.author.id, arg)
+        if not stored:
+            await message.channel.send(
+                f"Nhập ngày theo dạng DD/MM nha Sensei, ví dụ: `{config.BOT_PREFIX} birthday 14/02`."
+            )
+            return True
+        await message.channel.send(embed=await _birthday_embed(message.author.id))
         return True
 
     if lowered in ("affection", "bond"):

@@ -5,6 +5,7 @@ import discord
 
 import config
 import intimacy
+import memories
 import outfits
 import stats_footer
 from attachments import process_attachments
@@ -12,6 +13,7 @@ from client import bot, db
 from personalization import project_personalization_guide
 from prompts import get_hoshino_system_prompt
 from affection import affection
+from logger import logger
 
 
 def _consecutive_bot_streak(collected, current_author) -> int:
@@ -146,6 +148,17 @@ async def build_messages_from_channel(
         )
     if affection_context:
         system_content += f"\n\n{affection.build_prompt_block(affection_context, nsfw=enable_nsfw)}"
+    if not getattr(current_author, "bot", False):
+        try:
+            milestone_line = await memories.pending_prompt_line(
+                current_author.id,
+                bond=(affection_context or {}).get("bond_value"),
+                nsfw=enable_nsfw,
+            )
+            if milestone_line:
+                system_content += f"\n\n{milestone_line}"
+        except Exception:
+            logger.exception("Không tạo được milestone prompt cho user=%s", current_author.id)
     system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
     if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
         system_content += (

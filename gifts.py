@@ -7,6 +7,7 @@ import aiosqlite
 import discord
 
 from client import db
+from logger import logger
 
 COOLDOWN_SECONDS = 30 * 60
 CUSTOM_DAILY_LIMIT = 2
@@ -131,6 +132,12 @@ async def _log(user_id, key, custom_text, bond_delta):
             (user_id, key, custom_text, bond_delta, await _day_key(), time.time()),
         )
         await conn.commit()
+    try:
+        from memories import record_gift
+        label = custom_text or str(key or "").removeprefix("lust:")
+        await record_gift(user_id, label)
+    except Exception:
+        logger.exception("[gifts] first-gift milestone failed user=%s", user_id)
 
 
 async def _custom_count(user_id, day):

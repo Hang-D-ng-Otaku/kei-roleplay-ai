@@ -12,6 +12,7 @@ from client import bot, client_ai, db
 from context import build_messages_from_channel
 from formatting import cut_partial_tag, scan_thought, split_message
 import intimacy
+import memories
 from logger import logger
 from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema
 from affection import affection
@@ -498,6 +499,10 @@ async def call_model(
                         )
                     except Exception:
                         logger.exception("Không ghi được intimacy event cho user=%s", author.id)
+                    try:
+                        await memories.sync_intimacy_milestones(author.id)
+                    except Exception:
+                        logger.exception("Không ghi được intimacy milestone cho user=%s", author.id)
 
                 # Arousal (transient) + Lust (persistent level)
                 lust_tags = affection.parse_lust_tags(final_reply)
@@ -544,6 +549,22 @@ async def call_model(
                 final_reply = strip_speaker_prefix(
                     affection.strip_experience_tags(intimacy.strip_tags(final_reply))
                 ).strip() or "..."
+                if exp_change > 0:
+                    try:
+                        await memories.record_treasure(
+                            author.id, exp_change, final_reply,
+                            turn_id=message_id,
+                            source="main:nsfw" if nsfw else "main",
+                        )
+                    except Exception:
+                        logger.exception("Không ghi được treasure cho user=%s", author.id)
+                if _stats.get("bond"):
+                    try:
+                        await memories.sync_bond_milestones(
+                            author.id, affection.get_bond(author.id)
+                        )
+                    except Exception:
+                        logger.exception("Không ghi được bond milestone cho user=%s", author.id)
 
                 if forced_stats:
                     for _key, _val in forced_stats.items():

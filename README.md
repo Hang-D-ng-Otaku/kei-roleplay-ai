@@ -53,6 +53,8 @@ and stop.
   API keys and automatic key rotation) and pick a model from a dropdown.
 - **Tool calling** — web search, web crawling, history search, memory updates, and lore/wiki reading.
 - **Gift system** — give Hoshino curated or free-form gifts that affect bond/mood/relationship.
+- **Milestones & treasures** — automatic first-meet, bond, intimacy, gift, and anniversary milestones;
+  a treasure log fed by positive experience events; birthday countdown; and a promise tracker.
 - **Speedrun mode** — optional accelerated bonding for users who want to fast-forward the relationship.
 - **MCSS-ready** — fake "server started" log lines for the panel plus `/stop` and `/restart`
   HTTP endpoints, and a live console.
@@ -111,7 +113,8 @@ daily_memory loop  ──►  summarize previous UTC day at 00:00 UTC
 | `stats_footer.py` | Renders the hidden `-# …` stats footer and converts it back to tags for history. |
 | `intimacy.py` | Parses hidden intimacy/cum tags, records scene events, and formats prompt-state lines. |
 | `retry_policy.py` | Application-level exponential backoff for transient provider errors (429/5xx). |
-| `database.py` | Async SQLite layer: memory, settings, history, summaries, lust/arousal, experience. |
+| `database.py` | Async SQLite layer: memory, settings, history, summaries, lust/arousal, experience, memory events. |
+| `memories.py` | Lazy milestone/treasure log, birthday countdown, and promise tracker (DB-only, no model call). |
 | `memory_reflection.py` | Post-reply reflection call that updates the personalization guide. |
 | `daily_memory.py` | Daily summary + compaction worker (runs at UTC midnight). |
 | `personalization.py` | Validates/projects the `Pacing/Language/Tone/H-Preference` guide. |
@@ -285,7 +288,11 @@ require the **Manage Server** permission.
 | `!hoshino forget` | Wipe your memory, identity, personalization, global history, bond and relationship. |
 | `!hoshino reasoning` | Show the most recent reasoning trace for this channel (if the model emits one). |
 | `!hoshino affection` | Show mood, bond, lust, experience, relationship axes and special relationship. |
-| `!hoshino stats` | DM-only intimacy totals (sex/job/toy/finger/oral, finish places) with summary/last buttons. |
+| `!hoshino stats` | DM-only intimacy totals (sex/job/toy/finger/oral/show, finish places) with summary/last buttons. |
+| `!hoshino milestones` | Show days together, saved milestones, birthday countdown, and the next 100-day/year mark. |
+| `!hoshino treasures` | Show the 10 latest treasure-log snippets and total experience. |
+| `!hoshino birthday [DD/MM\|clear]` | DM-only: view/set/clear your birthday (day and month only). |
+| `!hoshino promises` | DM-only: show up to 5 active promises from the latest daily summary/compaction. |
 | `!hoshino lust reset` | Reset your transient arousal to 0. |
 | `!hoshino speedrun` | Toggle speedrun mode (one-time bond/lust boost; disabling never removes progress). |
 | `!hoshino gift` | Open the gift picker, e.g. `!hoshino gift <item>` or a free-form gift. |
@@ -378,7 +385,7 @@ always stripped from the visible reply.
 | **Special relationship** | memory line | A label like `tri kỷ | luôn ở bên Sensei`, gated by bond ≥ 25 and health of the relationship axes. |
 | **Lust (persistent)** | 0–5 | Long-term "lewdness" personality level. Very slow, capped per day, no decay by default. |
 | **Arousal (transient)** | 0–100 | Momentary excitement with a 30-minute half-life; reset on climax. |
-| **Experience** | ≥ 0 | A "treasures/memories" counter influenced by the model and gifts. |
+| **Experience** | ≥ 0 | A "treasures/memories" counter influenced by the model and gifts. Positive changes also create treasure-log entries. |
 
 Relevant hidden tags (never shown to the user):
 
@@ -391,6 +398,7 @@ Relevant hidden tags (never shown to the user):
 <arousal_change amount="+20"/>
 <climax/>
 <experience_change amount="+1"/>
+<intimacy act="show"/>
 ```
 
 Use `!hoshino affection` to inspect the current state, `!hoshino lust reset` to clear arousal, and
@@ -489,7 +497,7 @@ pytest
 ```
 
 Covered areas: endpoint profile parsing/encryption, formatting/thought tags, gift rules, lust and
-arousal tag parsing, personalization validation, speedrun behavior, and stats footer
+arousal tag parsing, personalization validation, speedrun behavior, stats footer, and memory events
 round-tripping.
 
 ---

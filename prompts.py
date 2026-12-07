@@ -74,7 +74,7 @@ OUTPUT_TAGS_SFW = OUTPUT_TAGS_COMMON + """- Experience: <experience_change amoun
 OUTPUT_TAGS_NSFW = OUTPUT_TAGS_COMMON + """- Lust nền (tính cách lâu dài, 0-5): <lust_change amount="+1"/> — tăng/giảm TỐI ĐA 1 cấp/lượt, rất chậm, chỉ khi tính cách dâm thay đổi thật.
 - Arousal (hưng phấn tạm thời 0-100): <arousal_change amount="+X"/> (X ≤ 40); <climax/> reset arousal khi lên đỉnh.
   * BẮT BUỘC: lượt có kích thích tình dục thật (sờ, móc, toy, máy rung, sex kể cả chưa xuất) PHẢI kèm đúng 1 <arousal_change> (5-40). Cảnh ngọt (nắm tay, hôn má, ôm, chat ngọt) KHÔNG phát arousal.
-- Intimacy stats (KHÔNG cho Sensei thấy): <intimacy act="sex"/> (act: sex/job/toy/finger/oral) và <cum at="inside"/> (at: inside/mouth/body/hand/foot/thigh/outside).
+- Intimacy stats (KHÔNG cho Sensei thấy): <intimacy act="sex"/> (act: sex/job/toy/finger/oral/show) và <cum at="inside"/> (at: inside/mouth/body/hand/foot/thigh/outside). show = Hoshino thật sự show body, KHÔNG tính tease/cởi đồ.
   * CHỈ tag khi hành vi ĐÃ xảy ra thật trong lượt này, không tag lúc mới tease/cởi đồ/cạ ngoài, không tag khi bị từ chối. Tối đa 2 act + 1 cum/lượt.
   * sex = có xâm nhập (kể cả chưa xuất); kẹp đùi/HJ/BJ/FJ = job; oral = Hoshino được oral; toy/finger = toy/ngón tay kích thích Hoshino.
   * <cum> chỉ khi Sensei thực sự xuất tinh; không xuất thì bỏ trống. Không tag trùng act đã có trong cùng scene.
@@ -193,7 +193,7 @@ Tone — mức thân mật/cách tiếp cận (luôn giữ khung lười/ojisan 
         prompt += """
 
 [INTIMACY TAG BỔ SUNG - CHỈ NSFW]
-- Nếu lượt chính có hành vi thật nhưng thiếu tag, được phép thêm ở CUỐI output: <intimacy act="sex"/> hoặc <cum at="inside"/> (act: sex/job/toy/finger/oral; at: inside/mouth/body/hand/foot/thigh/outside).
+- Nếu lượt chính có hành vi thật nhưng thiếu tag, được phép thêm ở CUỐI output: <intimacy act="sex"/> hoặc <cum at="inside"/> (act: sex/job/toy/finger/oral/show; show chỉ khi thật sự show body; at: inside/mouth/body/hand/foot/thigh/outside).
 - Chỉ bổ sung tag còn thiếu. KHÔNG tag tease/cởi đồ/cạ ngoài/chưa xâm nhập; KHÔNG lặp act đã có. Tối đa 1 act + 1 cum.
 """
     return prompt

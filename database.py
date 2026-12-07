@@ -216,6 +216,34 @@ class Database:
                 )"""
             )
             await db.execute(
+                """CREATE TABLE IF NOT EXISTS memory_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    event_key TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    detail TEXT NOT NULL DEFAULT '',
+                    amount REAL NOT NULL DEFAULT 0.0,
+                    source TEXT NOT NULL DEFAULT '',
+                    turn_id INTEGER,
+                    created_at TEXT NOT NULL,
+                    announced_at TEXT
+                )"""
+            )
+            await db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memory_events_user_kind "
+                "ON memory_events(user_id, kind, id DESC)"
+            )
+            await db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_milestone_once "
+                "ON memory_events(user_id, event_key) WHERE kind = 'milestone'"
+            )
+            await db.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_treasure_turn "
+                "ON memory_events(user_id, kind, turn_id) "
+                "WHERE kind = 'treasure' AND turn_id IS NOT NULL"
+            )
+            await db.execute(
                 """CREATE TABLE IF NOT EXISTS daily_summaries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id INTEGER NOT NULL,
@@ -508,6 +536,18 @@ class Database:
             ) as cur:
                 return [dict(row) for row in await cur.fetchall()]
 
+    async def get_first_history_at(self, user_id: int, since: str | None = None) -> str | None:
+        """Return the earliest user-message timestamp, optionally after a reset point."""
+        sql = "SELECT MIN(created_at) FROM global_history WHERE user_id = ? AND role = 'user'"
+        params: list = [user_id]
+        if since:
+            sql += " AND created_at >= ?"
+            params.append(since)
+        async with aiosqlite.connect(self.path) as db:
+            async with db.execute(sql, params) as cur:
+                row = await cur.fetchone()
+        return row[0] if row and row[0] else None
+
     async def get_global_history_user_ids(self):
         async with aiosqlite.connect(self.path) as db:
             async with db.execute("SELECT DISTINCT user_id FROM global_history WHERE user_id IS NOT NULL") as cur:
@@ -658,6 +698,92 @@ class Database:
             await db.execute("DELETE FROM global_history WHERE user_id = ?", (user_id,))
             await db.commit()
 
+    # Memory events (milestones + treasures)
+    async def record_memory_event(
+        self, user_id: int, kind: str, event_key: str, title: str,
+        detail: str = "", amount: float = 0.0, source: str = "",
+        turn_id: int | None = None, created_at: str | None = None,
+        announced_at: str | None = None,
+    ) -> bool:
+        """Insert a milestone/treasure; duplicate milestone or turn is ignored."""
+        now = created_at or datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            cur = await db.execute(
+                """INSERT OR IGNORE INTO memory_events
+                   (user_id, kind, event_key, title, detail, amount, source,
+                    turn_id, created_at, announced_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (user_id, kind, event_key, title, detail.strip(), float(amount),
+                 source, turn_id, now, announced_at),
+            )
+            await db.commit()
+            return cur.rowcount > 0
+
+    async def get_memory_event(self, user_id: int, event_key: str) -> dict | None:
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                """SELECT * FROM memory_events
+                   WHERE user_id = ? AND event_key = ?
+                   ORDER BY id DESC LIMIT 1""",
+                (user_id, event_key),
+            ) as cur:
+                row = await cur.fetchone()
+        return dict(row) if row else None
+
+    async def get_memory_events(
+        self, user_id: int, kind: str | None = None, limit: int = 10,
+    ) -> list[dict]:
+        where = ["user_id = ?"]
+        params: list = [user_id]
+        if kind:
+            where.append("kind = ?")
+            params.append(kind)
+        params.append(int(limit))
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                f"""SELECT * FROM memory_events WHERE {' AND '.join(where)}
+                    ORDER BY id DESC LIMIT ?""",
+                params,
+            ) as cur:
+                return [dict(row) for row in await cur.fetchall()]
+
+    async def get_pending_milestone(
+        self, user_id: int, exclude_keys: list[str] | None = None,
+    ) -> dict | None:
+        where = [
+            "user_id = ?", "kind = 'milestone'",
+            "announced_at IS NULL", "event_key <> 'first_meet'",
+        ]
+        params: list = [user_id]
+        if exclude_keys:
+            placeholders = ", ".join("?" for _ in exclude_keys)
+            where.append(f"event_key NOT IN ({placeholders})")
+            params.extend(exclude_keys)
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                f"""SELECT * FROM memory_events WHERE {' AND '.join(where)}
+                    ORDER BY id DESC LIMIT 1""",
+                params,
+            ) as cur:
+                row = await cur.fetchone()
+        return dict(row) if row else None
+
+    async def mark_memory_event_announced(self, event_id: int):
+        now = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "UPDATE memory_events SET announced_at = ? WHERE id = ?",
+                (now, int(event_id)),
+            )
+            await db.commit()
+
+    async def clear_memory_events(self, user_id: int):
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute("DELETE FROM memory_events WHERE user_id = ?", (user_id,))
+            await db.commit()
 
     # Intimacy stats (scene + event)
     @staticmethod
@@ -918,6 +1044,28 @@ class Database:
             "cums": cums,
             "last": dict(last_row) if last_row else None,
         }
+
+    async def get_intimacy_firsts(self, user_id: int, since: str | None = None) -> dict:
+        """Earliest occurrence of each act/cum place, optionally after a reset point."""
+        since_sql = " AND created_at >= ?" if since else ""
+        params: list = [user_id] + ([since] if since else [])
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                f"""SELECT act, MIN(created_at) AS first_at FROM intimacy_events
+                    WHERE user_id = ? AND kind = 'act'{since_sql}
+                    GROUP BY act""",
+                params,
+            ) as cur:
+                acts = {row["act"]: row["first_at"] for row in await cur.fetchall()}
+            async with db.execute(
+                f"""SELECT cum_place, MIN(created_at) AS first_at FROM intimacy_events
+                    WHERE user_id = ? AND kind = 'cum'{since_sql}
+                    GROUP BY cum_place""",
+                params,
+            ) as cur:
+                cums = {row["cum_place"]: row["first_at"] for row in await cur.fetchall()}
+        return {"acts": acts, "cums": cums}
 
     async def get_latest_daily_summary(self, user_id: int) -> dict | None:
         await self._ensure_daily_summary_schema()
@@ -1188,6 +1336,14 @@ class Database:
                 """INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?)
                    ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
                 (user_id, key, value, now),
+            )
+            await db.commit()
+
+    async def delete_setting(self, user_id: int, key: str):
+        """Delete one user setting (e.g. birthday)."""
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "DELETE FROM user_settings WHERE user_id = ? AND key = ?", (user_id, key)
             )
             await db.commit()
 

@@ -8,6 +8,7 @@ ACT_LABELS = {
     "toy": "Toy",
     "finger": "Finger",
     "oral": "Oral",
+    "show": "Show",
 }
 CUM_LABELS = {
     "inside": "trong",
@@ -33,6 +34,9 @@ _ACT_ALIASES = {
     "fingering": "finger",
     "oral": "oral",
     "cunnilingus": "oral",
+    "show": "show",
+    "expose": "show",
+    "exhibition": "show",
 }
 _CUM_ALIASES = {
     "inside": "inside",
