@@ -109,6 +109,7 @@ daily_memory loop  ──►  summarize previous UTC day at 00:00 UTC
 | `attachments.py` | Validates and converts images/audio/video/text attachments for the model. |
 | `formatting.py` | Thought-tag extraction, error summaries, safe message splitting (code fences). |
 | `stats_footer.py` | Renders the hidden `-# …` stats footer and converts it back to tags for history. |
+| `intimacy.py` | Parses hidden intimacy/cum tags, records scene events, and formats prompt-state lines. |
 | `retry_policy.py` | Application-level exponential backoff for transient provider errors (429/5xx). |
 | `database.py` | Async SQLite layer: memory, settings, history, summaries, lust/arousal, experience. |
 | `memory_reflection.py` | Post-reply reflection call that updates the personalization guide. |
@@ -284,6 +285,7 @@ require the **Manage Server** permission.
 | `!hoshino forget` | Wipe your memory, identity, personalization, global history, bond and relationship. |
 | `!hoshino reasoning` | Show the most recent reasoning trace for this channel (if the model emits one). |
 | `!hoshino affection` | Show mood, bond, lust, experience, relationship axes and special relationship. |
+| `!hoshino stats` | DM-only intimacy totals (sex/job/toy/finger/oral, finish places) with summary/last buttons. |
 | `!hoshino lust reset` | Reset your transient arousal to 0. |
 | `!hoshino speedrun` | Toggle speedrun mode (one-time bond/lust boost; disabling never removes progress). |
 | `!hoshino gift` | Open the gift picker, e.g. `!hoshino gift <item>` or a free-form gift. |
