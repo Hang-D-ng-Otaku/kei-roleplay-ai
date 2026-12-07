@@ -1,7 +1,13 @@
-import asyncio
 import os
-import signal
 import sys
+
+if __name__ == "__main__":
+    from supervisor_boot import maybe_run_supervisor
+
+    maybe_run_supervisor()
+
+import asyncio
+import signal
 import threading
 
 import config
@@ -26,54 +32,6 @@ def _parent_name() -> str:
         return (parent.name() if parent else "").lower()
     except Exception:
         return ""
-
-
-def _run_supervisor() -> None:
-    """Giữ nguyên PID mà MCSS đang theo dõi, tự spawn lại worker khi cần restart."""
-    import subprocess
-    import time
-
-    env = os.environ.copy()
-    env["HOSHINO_WORKER"] = "1"
-    argv = [sys.executable, os.path.abspath(__file__), *sys.argv[1:]]
-    child = {"proc": None}
-
-    def _stop_supervisor(*_args):
-        proc = child.get("proc")
-        if proc and proc.poll() is None:
-            try:
-                proc.wait(timeout=5)
-            except Exception:
-                try:
-                    proc.terminate()
-                except Exception:
-                    pass
-        raise SystemExit(0)
-
-    for _sig in ("SIGINT", "SIGTERM", "SIGBREAK"):
-        try:
-            signal.signal(getattr(signal, _sig), _stop_supervisor)
-        except (AttributeError, OSError, ValueError):
-            pass
-
-    print("[supervisor] Khởi động worker...", flush=True)
-    while True:
-        proc = subprocess.Popen(
-            argv,
-            env=env,
-            stdin=sys.stdin,
-            stdout=sys.stdout,
-            stderr=sys.stderr,
-            close_fds=True,
-        )
-        child["proc"] = proc
-        rc = proc.wait()
-        if rc == 75:
-            print("[supervisor] Worker xin restart, spawn lại...", flush=True)
-            time.sleep(0.3)
-            continue
-        print(f"[supervisor] Worker dừng (rc={rc}), thoát theo.", flush=True)
-        raise SystemExit(rc)
 
 
 def _watch_supervisor() -> None:
@@ -195,14 +153,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    _supervise = os.environ.get("HOSHINO_SUPERVISE") == "1" or (
-        os.environ.get("HOSHINO_WORKER") != "1"
-        and os.name == "nt"
-        and _parent_name() == "mcss.exe"
-    )
-    if _supervise:
-        _run_supervisor()
-    elif not config.DISCORD_TOKEN:
+    if not config.DISCORD_TOKEN:
         print("!!! Chưa có DISCORD_TOKEN. Tạo file .env (xem .env.example) rồi điền vào trước khi chạy nhé.")
     else:
         try:
