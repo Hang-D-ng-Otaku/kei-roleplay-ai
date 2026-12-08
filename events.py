@@ -91,6 +91,7 @@ async def _run_request(channel, request, state):
     message = request["message"]
     user_text = request["user_text"]
     mood_already_applied = False
+    scene_outfit_tagged = False
     partial_state: dict = {}
     state["started"] = False
 
@@ -108,7 +109,7 @@ async def _run_request(channel, request, state):
                 model_info = request.get("model_info") or await get_model_for_user(request_author.id)
                 custom_gift_token = gifts.CUSTOM_GIFT_ACTIVE.set(bool(request.get("custom_gift")))
                 try:
-                    reply, used_messages, mood_already_applied = await call_model(
+                    reply, used_messages, mood_already_applied, scene_outfit_tagged = await call_model(
                         channel, user_text, request_author,
                         image_parts=request["image_parts"],
                         audio_parts=request["audio_parts"],
@@ -179,6 +180,7 @@ async def _run_request(channel, request, state):
                     messages_with_reply,
                     allow_h_preference=request["nsfw"],
                     mood_already_applied=mood_already_applied,
+                    scene_outfit_already_applied=scene_outfit_tagged,
                     is_dm=message.guild is None,
                     turn_id=message.id,
                 )

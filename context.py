@@ -79,6 +79,8 @@ async def build_messages_from_channel(
 ):
     collected = []
     pending_clear_confirm = False
+    turn_count = 0
+    last_author_id = None
     async for m in channel.history(limit=config.HISTORY_SCAN_LIMIT):
         if pending_clear_confirm:
             pending_clear_confirm = False
@@ -87,10 +89,16 @@ async def build_messages_from_channel(
         if m.author.id == bot.user.id and m.clean_content.strip() == config.CLEAR_CONFIRM_TEXT:
             pending_clear_confirm = True
             continue
-        if m.id != message_id:
-            collected.append(m)
-        if len(collected) >= config.HISTORY_LIMIT:
-            break
+        if m.id == message_id:
+            continue
+        # Tin liên tiếp cùng người gửi được tính là 1 lượt hội thoại.
+        # Vẫn giữ nguyên từng message để model thấy đúng nhịp chat.
+        if m.author.id != last_author_id:
+            if turn_count >= config.HISTORY_LIMIT:
+                break
+            turn_count += 1
+            last_author_id = m.author.id
+        collected.append(m)
 
     collected.reverse()
 
@@ -131,6 +139,7 @@ async def build_messages_from_channel(
         await db.get_personalization(current_author.id),
         allow_h_preference=enable_nsfw,
     )
+    scene_outfit_block = outfits.scene_prompt_block(channel.id)
     system_content = get_hoshino_system_prompt(nsfw=enable_nsfw)
     if user_memory:
         system_content += f"\n\n[Ghi nhớ về {current_author.display_name}]:\n{user_memory}"
@@ -159,7 +168,10 @@ async def build_messages_from_channel(
                 system_content += f"\n\n{milestone_line}"
         except Exception:
             logger.exception("Không tạo được milestone prompt cho user=%s", current_author.id)
-    system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
+    # Khi có trang phục tạm theo cảnh, block đó được đặt sát tin nhắn mới
+    # (sau history) thay vì nhét mặc định vào system prompt trước history.
+    if not scene_outfit_block:
+        system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
     if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
         system_content += (
             "\n\n[Hành động] Tả hành động ngắn trong *...* (tối đa 1 cụm/câu), thoại để ngoài dấu sao. "
@@ -215,6 +227,11 @@ async def build_messages_from_channel(
         msgs.append({"role": role, "content": content})
 
     text_part = f"{current_author.display_name}: {current_user_text}"
+    if scene_outfit_block:
+        text_part = (
+            "[Hệ thống: trạng thái trang phục hiện tại, ưu tiên hơn mô tả cũ]\n"
+            f"{scene_outfit_block}\n\n{text_part}"
+        )
     media_parts = []
     skipped = []
     if image_parts:

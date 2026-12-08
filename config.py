@@ -104,8 +104,10 @@ JINA_API_KEY = ""
 
 DB_PATH = _database_path("database/hoshino_bot.db")
 
-HISTORY_LIMIT = 40
-HISTORY_SCAN_LIMIT = 600
+# Số lượt hội thoại giữ lại; tin liên tiếp cùng người gửi được tính là 1 lượt.
+HISTORY_LIMIT = 30
+# Số tin thô tối đa quét gần nhất để lấy đủ số lượt trên.
+HISTORY_SCAN_LIMIT = 120
 GLOBAL_HISTORY_KEEP = 60
 GLOBAL_HISTORY_LIMIT = 30
 

@@ -1,12 +1,14 @@
 """Outfit presets + panel cho Hoshino."""
 
-import json, time, unicodedata, uuid
+import json, re, time, unicodedata, uuid
 import discord
 from client import db
 
 SETTING_KEY = "outfit:state"
 DEFAULT_KEY = "abydos"
 MAX_CUSTOM, MAX_NAME, MAX_DESC, MAX_SELECT = 10, 30, 300, 25
+MAX_SCENE = 300
+SCENE_TTL_SECONDS = 6 * 3600
 
 PRESETS = {
  "abydos": {"name":"Đồng phục Abydos","desc":"Đồng phục Abydos mặc lỏng, không khoác blazer: sơ mi trắng cổ bẻ mở vài cúc, cà vạt cyan thắt lỏng, huy hiệu học sinh cài ngực trái; harness chiến thuật đen có khóa + đai lưng đen, sơ mi sơ-vin vào chân váy xám xếp ly caro mờ; găng tay đen hở ngón; tất trắng lệch (trái tất gân, phải tất cổ thấp), sneaker cao cổ navy dây/đế trắng; lót: trắng trơn, kiểu thể thao."},
@@ -17,6 +19,17 @@ PRESETS = {
  "tracksuit": {"name":"Đồ thể thao","desc":"Bộ đồ thể dục truyền thống: áo thun ringer trắng kem cổ tròn tay ngắn bo viền xanh xám dáng rộng, phối quần short ôm tối màu sọc trắng; tóc hồng dài xõa tự nhiên thả rũ qua vai; lót: trắng trơn."},
 }
 _tool_last = {}
+_scene_outfits = {}
+
+_SCENE_TAG_RE = re.compile(
+    r"<(?P<set_tag>outfit_scene|scene_outfit)>(?P<body>.*?)</(?P=set_tag)\s*>"
+    r"|<(?P<reset_tag>outfit_reset|scene_outfit_reset)\s*/?>",
+    re.IGNORECASE | re.DOTALL,
+)
+_UNCLOSED_SCENE_RE = re.compile(
+    r"<(?:outfit_scene|scene_outfit)\b.*$",
+    re.IGNORECASE | re.DOTALL,
+)
 
 def sanitize(text, limit=MAX_DESC):
     text = str(text or "").replace("<", "").replace(">", "")
@@ -26,6 +39,69 @@ def _key(text):
     text = str(text or "").replace("đ", "d").replace("Đ", "D")
     text = unicodedata.normalize("NFD", text)
     return " ".join("".join(c for c in text if unicodedata.category(c) != "Mn").lower().split())
+
+def _prune_scene(now=None):
+    now = time.time() if now is None else now
+    for cid, item in list(_scene_outfits.items()):
+        if now - float(item.get("updated_at") or 0) > SCENE_TTL_SECONDS:
+            _scene_outfits.pop(cid, None)
+
+def get_scene_outfit(channel_id):
+    if channel_id is None:
+        return None
+    _prune_scene()
+    return _scene_outfits.get(int(channel_id))
+
+def set_scene_outfit(channel_id, desc, turn_id=None):
+    if channel_id is None:
+        return None
+    desc = sanitize(desc, MAX_SCENE)
+    if not desc:
+        reset_scene_outfit(channel_id)
+        return None
+    _scene_outfits[int(channel_id)] = {
+        "desc": desc,
+        "updated_at": time.time(),
+        "turn_id": turn_id,
+    }
+    return desc
+
+def reset_scene_outfit(channel_id):
+    if channel_id is None:
+        return False
+    return _scene_outfits.pop(int(channel_id), None) is not None
+
+def scene_prompt_block(channel_id):
+    item = get_scene_outfit(channel_id)
+    if not item:
+        return ""
+    return (
+        "<outfit>\n"
+        "Trang phục hiện tại (theo cảnh, ưu tiên hơn mô tả cũ):\n"
+        f"{item['desc']}\n"
+        "</outfit>\n"
+        "[Giữ nguyên trang phục này cho các lượt tiếp theo; chỉ đổi khi cảnh thay đổi thật "
+        "hoặc có tag reset.]"
+    )
+
+def apply_scene_outfit_tags(text, channel_id, turn_id=None, apply=True):
+    changed = False
+
+    def _replace(match):
+        nonlocal changed
+        changed = True
+        if not apply:
+            return ""
+        body = match.group("body")
+        if body is not None:
+            set_scene_outfit(channel_id, body, turn_id=turn_id)
+        else:
+            reset_scene_outfit(channel_id)
+        return ""
+
+    cleaned = _SCENE_TAG_RE.sub(_replace, text or "")
+    cleaned = _UNCLOSED_SCENE_RE.sub("", cleaned)
+    return cleaned, changed
 
 def _default_state():
     return {"current": {"type":"preset","key":DEFAULT_KEY}, "custom":[]}
@@ -124,7 +200,10 @@ async def delete_custom(uid, cid):
 async def reset(uid):
     s = await get_state(uid); s["current"] = {"type":"preset","key":DEFAULT_KEY}; await save_state(uid,s)
 
-async def build_prompt_block(uid):
+async def build_prompt_block(uid, channel_id=None):
+    scene = scene_prompt_block(channel_id)
+    if scene:
+        return scene
     c = await get_current(uid)
     return "<outfit>\nTrang phục hiện tại: " + c["label"] + "\nMô tả: " + c["desc"] + "\n</outfit>"
 

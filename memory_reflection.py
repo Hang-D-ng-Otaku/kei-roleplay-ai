@@ -3,6 +3,7 @@ import asyncio
 import config
 import intimacy
 import memories
+import outfits
 from affection import affection
 from affection import mood as mood_mod
 from client import client_ai, db
@@ -89,6 +90,7 @@ async def reflect_and_update_memory(
     messages_with_reply: list,
     allow_h_preference: bool = False,
     mood_already_applied: bool = False,
+    scene_outfit_already_applied: bool = False,
     is_dm: bool = False,
     turn_id=None,
 ):
@@ -111,6 +113,10 @@ async def reflect_and_update_memory(
             f"[Đoạn hội thoại gần đây]:\n{transcript}\n\n"
             "[Mood của lượt trả lời chính đã được cập nhật: "
             f"{'có' if mood_already_applied else 'không'}]\n"
+            "[Trang phục của lượt trả lời chính đã được cập nhật: "
+            f"{'có' if scene_outfit_already_applied else 'không'}]\n"
+            f"[Trang phục theo cảnh hiện tại]:\n"
+            f"{outfits.scene_prompt_block(channel_id) or '(chưa có)'}\n"
             f"[Đang ngủ: {'có' if mood_mod.is_sleeping() else 'không'}]"
         )
         messages = [
@@ -142,6 +148,22 @@ async def reflect_and_update_memory(
             )
             clean_content, _ = split_reasoning(response.choices[0].message.content)
             clean_content = clean_content.strip()
+
+            # Lưới an toàn: chỉ cập nhật trang phục theo cảnh khi lượt chính
+            # không xuất tag. Nếu lượt chính đã cập nhật, chỉ strip tag lạ.
+            clean_content, _scene_tagged = outfits.apply_scene_outfit_tags(
+                clean_content,
+                channel_id,
+                turn_id=turn_id,
+                apply=not scene_outfit_already_applied,
+            )
+            if _scene_tagged:
+                logger.info(
+                    "Reflection %s scene outfit for channel=%s turn=%s",
+                    "ignored" if scene_outfit_already_applied else "updated",
+                    channel_id,
+                    turn_id,
+                )
 
             # Reflection chỉ được bổ sung tag thiếu trong NSFW; SFW bỏ qua.
             if allow_h_preference:

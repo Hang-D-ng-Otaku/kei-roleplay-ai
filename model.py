@@ -13,6 +13,7 @@ from context import build_messages_from_channel
 from formatting import cut_partial_tag, scan_thought, split_message
 import intimacy
 import memories
+import outfits
 from logger import logger
 from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema
 from affection import affection
@@ -59,18 +60,23 @@ _CONTROL_TAG_RE = re.compile(
     r"|<sleep\b.*?</sleep\s*>|<sleep\s*/>"
     r"|<wake\s*/>|<wake>\s*</wake\s*>"
     r"|<intimacy\b[^>]*?/?>|<(?:cum|finish)\b[^>]*?/?>"
+    r"|<(?:outfit_scene|scene_outfit)>.*?</(?:outfit_scene|scene_outfit)\s*>"
+    r"|<(?:outfit_reset|scene_outfit_reset)\s*/?>"
     r"|<milestone\b[^>]*?/?>",
     re.IGNORECASE | re.DOTALL,
 )
-_UNCLOSED_MOOD_RE = re.compile(r"<:?(?:mood|sleep|wake|intimacy|cum|finish|milestone)\b.*$", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_MOOD_RE = re.compile(
+    r"<:?(?:mood|sleep|wake|intimacy|cum|finish|outfit_scene|scene_outfit|outfit_reset|scene_outfit_reset|milestone)\b.*$",
+    re.IGNORECASE | re.DOTALL,
+)
 _CONTROL_TAG_OPEN_RE = re.compile(
-    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake|intimacy|cum|finish|milestone)\b|</?:?mood\b|<:mood\b",
+    r"<(?:mood|shocked|bond|aroused|arousal_change|lust_change|lust|climax|experience_change|bond_change|sleep|wake|intimacy|cum|finish|outfit_scene|scene_outfit|outfit_reset|scene_outfit_reset|milestone)\b|</?:?mood\b|<:mood\b",
     re.IGNORECASE,
 )
 _CONTROL_TAG_PREFIXES = (
     "<mood", "<shocked", "<bond", "<aroused", "<arousal_change", "<lust_change", "<lust", "<climax",
     "<experience_change", "<bond_change", "</mood", "</:mood", "<:mood", "<sleep", "</sleep", "<wake", "</wake",
-    "<intimacy", "<cum", "<finish", "<milestone",
+    "<intimacy", "<cum", "<finish", "<outfit_scene", "<scene_outfit", "<outfit_reset", "<scene_outfit_reset", "<milestone",
 )
 
 
@@ -291,9 +297,11 @@ async def call_model(
     partial_state: dict | None = None,
 ):
     """
-    stream_reply=False (mặc định): hành vi y hệt bản cũ — trả về (reply, messages, mood_already_applied)
-    đầy đủ, KHÔNG tự gửi gì lên channel. Giữ nguyên để không phá các chỗ khác
-    đang gọi call_model mà chưa cập nhật theo API mới.
+    stream_reply=False (mặc định): trả về (reply, messages, mood_already_applied,
+    scene_outfit_tagged). Giữ đủ tuple để nơi gọi cũ không bị phá.
+
+    scene_outfit_tagged = lượt chính có xuất tag đổi trang phục theo cảnh hay không;
+    reflection dùng cờ này để không ghi đè state.
 
     stream_reply=True: nội dung được stream từ API, mỗi khi gặp ký tự xuống dòng
     sẽ gửi ngay 1 tin nhắn Discord. Nếu model yêu cầu tool call, KHÔNG stream gì
@@ -315,6 +323,7 @@ async def call_model(
         or (video_parts and allow_video)
     )
     retried_no_images = False
+    scene_outfit_tagged_any = False
     # check perm coi dc gui tin nhan ko
     #channel la message.channel
     perm = (
@@ -479,6 +488,13 @@ async def call_model(
             if reasoning:
                 await db.save_reasoning(author.id, channel.id, reasoning)
                 logger.debug("Đã lưu reasoning cho channel=%s (%d ký tự)", channel.id, len(reasoning))
+
+            # Tag đổi trang phục tạm theo cảnh do model chính phát ra. Tag không bao giờ
+            # hiện ra Discord; state được giữ theo channel và tự hết hạn.
+            clean_content, _scene_tagged = outfits.apply_scene_outfit_tags(
+                clean_content, channel.id, turn_id=message_id
+            )
+            scene_outfit_tagged_any = scene_outfit_tagged_any or _scene_tagged
 
             if not tool_call_chunks:
                 # Không có tool call -> đây là câu trả lời cuối cùng của vòng lặp.
@@ -663,7 +679,7 @@ async def call_model(
                     iteration + 1, len(final_reply),
                 )
                 call_model._retry_count = 0
-                return final_reply, messages, mood_already_applied
+                return final_reply, messages, mood_already_applied, scene_outfit_tagged_any
 
             if stream_reply:
                 line_buf += thought_filter.finish()
@@ -748,7 +764,7 @@ async def call_model(
                         reply_message = None
                 else:
                     await channel.send(part)
-        return fallback_reply, messages, False
+        return fallback_reply, messages, False, scene_outfit_tagged_any
     finally:
         # Đảm bảo typing luôn được tắt, dù thành công, lỗi, hay return sớm ở đâu.
         await _stop_typing()
