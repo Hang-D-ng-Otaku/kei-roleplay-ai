@@ -29,12 +29,36 @@ def _consecutive_bot_streak(collected, current_author) -> int:
     return streak
 
 
+_HIDDEN_COMMANDS = {"help", "model", "reasoning"}
+_HIDDEN_RESPONSE_PREFIXES = (
+    "**Lệnh của Hoshino Bot**",
+    "🧠 Reasoning gần nhất",
+    "Chưa có reasoning nào được lưu ở kênh này",
+    "📋 Model đang dùng:",
+    "✅ Đã đổi:",
+    "Chưa có model nào được cấu hình.",
+)
+
+
 def _is_clear_command(content: str) -> bool:
     text = content.strip()
     prefix = config.BOT_PREFIX.lower()
     if not text.lower().startswith(prefix):
         return False
     return text[len(prefix):].strip().lower() == "clear"
+
+
+def _is_hidden_command(content: str) -> bool:
+    text = content.strip()
+    prefix = config.BOT_PREFIX.lower()
+    if not text.lower().startswith(prefix):
+        return False
+    return text[len(prefix):].strip().lower() in _HIDDEN_COMMANDS
+
+
+def _is_hidden_command_response(content: str) -> bool:
+    text = content.strip()
+    return any(text.startswith(prefix) for prefix in _HIDDEN_RESPONSE_PREFIXES)
 
 
 def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0) -> str:
@@ -77,10 +101,8 @@ async def build_messages_from_channel(
     message_id=None, enable_nsfw=False, affection_context=None, reply_context=None,
     allow_images: bool = True, allow_audio: bool = False, allow_video: bool = False,
 ):
-    collected = []
+    raw_messages = []
     pending_clear_confirm = False
-    turn_count = 0
-    last_author_id = None
     async for m in channel.history(limit=config.HISTORY_SCAN_LIMIT):
         if pending_clear_confirm:
             pending_clear_confirm = False
@@ -91,8 +113,31 @@ async def build_messages_from_channel(
             continue
         if m.id == message_id:
             continue
-        # Tin liên tiếp cùng người gửi được tính là 1 lượt hội thoại.
-        # Vẫn giữ nguyên từng message để model thấy đúng nhịp chat.
+        raw_messages.append(m)
+
+    # Ẩn lệnh điều khiển và phản hồi của bot khỏi history đưa model.
+    # channel.history trả newest-first; duyệt chronological để bỏ các bot
+    # message ngay sau lệnh ẩn, đồng thời lọc theo nội dung để bắt cả history cũ.
+    filtered = []
+    skip_next_bot = False
+    for m in reversed(raw_messages):
+        if skip_next_bot:
+            if m.author.id == bot.user.id:
+                continue
+            skip_next_bot = False
+        if _is_hidden_command(m.clean_content):
+            skip_next_bot = True
+            continue
+        if m.author.id == bot.user.id and _is_hidden_command_response(m.clean_content):
+            continue
+        filtered.append(m)
+
+    # Tin liên tiếp cùng người gửi được tính là 1 lượt hội thoại.
+    # Vẫn giữ nguyên từng message để model thấy đúng nhịp chat.
+    collected = []
+    turn_count = 0
+    last_author_id = None
+    for m in reversed(filtered):
         if m.author.id != last_author_id:
             if turn_count >= config.HISTORY_LIMIT:
                 break
