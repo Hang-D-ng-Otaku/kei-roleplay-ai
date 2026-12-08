@@ -185,23 +185,30 @@ async def build_messages_from_channel(
         allow_h_preference=enable_nsfw,
     )
     scene_outfit_block = outfits.scene_prompt_block(channel.id)
-    system_content = get_hoshino_system_prompt(nsfw=enable_nsfw)
+
+    # Dynamic context được đặt SAU history, sát tin nhắn mới nhất, để system
+    # prompt + history giữ nguyên làm prefix cho prompt caching.
+    dynamic_parts = []
     if user_memory:
-        system_content += f"\n\n[Ghi nhớ về {current_author.display_name}]:\n{user_memory}"
+        dynamic_parts.append(f"[Ghi nhớ về {current_author.display_name}]:\n{user_memory}")
     if user_identity:
-        system_content += (
-            f"\n\n[Identity của {current_author.display_name} (do người dùng tự cung cấp)]:\n"
+        dynamic_parts.append(
+            f"[Identity của {current_author.display_name} (do người dùng tự cung cấp)]:\n"
             f"{user_identity}"
         )
     if daily_summary:
-        system_content += f"\n\n[Tóm tắt bộ nhớ gần đây của {current_author.display_name}]:\n{daily_summary}"
+        dynamic_parts.append(
+            f"[Tóm tắt bộ nhớ gần đây của {current_author.display_name}]:\n{daily_summary}"
+        )
     if personalization:
-        system_content += (
-            f"\n\n[Hướng dẫn cá nhân hóa cách trả lời {current_author.display_name}]:\n"
+        dynamic_parts.append(
+            f"[Hướng dẫn cá nhân hóa cách trả lời {current_author.display_name}]:\n"
             f"{personalization}"
         )
     if affection_context:
-        system_content += f"\n\n{affection.build_prompt_block(affection_context, nsfw=enable_nsfw)}"
+        dynamic_parts.append(
+            affection.build_prompt_block(affection_context, nsfw=enable_nsfw)
+        )
     if not getattr(current_author, "bot", False):
         try:
             milestone_line = await memories.pending_prompt_line(
@@ -210,37 +217,40 @@ async def build_messages_from_channel(
                 nsfw=enable_nsfw,
             )
             if milestone_line:
-                system_content += f"\n\n{milestone_line}"
+                dynamic_parts.append(milestone_line)
         except Exception:
             logger.exception("Không tạo được milestone prompt cho user=%s", current_author.id)
-    # Khi có trang phục tạm theo cảnh, block đó được đặt sát tin nhắn mới
-    # (sau history) thay vì nhét mặc định vào system prompt trước history.
     if not scene_outfit_block:
-        system_content += f"\n\n{await outfits.build_prompt_block(current_author.id)}"
+        default_outfit_block = await outfits.build_prompt_block(current_author.id)
+        if default_outfit_block:
+            dynamic_parts.append(default_outfit_block)
     if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
-        system_content += (
-            "\n\n[Hành động] Tả hành động ngắn trong *...* (tối đa 1 cụm/câu), thoại để ngoài dấu sao. "
+        dynamic_parts.append(
+            "[Hành động] Tả hành động ngắn trong *...* (tối đa 1 cụm/câu), thoại để ngoài dấu sao. "
             "Miệng bận (hôn/ngậm/bị bịt) thì thoại méo/đứt chữ ('mmph...', 'ưm...'), không nói câu hoàn chỉnh."
         )
     if reply_context:
-        system_content += f"\n\n(Replying to {reply_context})"
+        dynamic_parts.append(f"(Replying to {reply_context})")
     if enable_nsfw:
         try:
             state_line = intimacy.format_state(
                 await db.get_intimacy_state(current_author.id, channel.id)
             )
             if state_line:
-                system_content += f"\n\n{state_line}"
+                dynamic_parts.append(state_line)
         except Exception:
             pass
     bot_streak = _consecutive_bot_streak(collected, current_author)
-    system_content += f"\n\n{build_context_info(channel, current_author, bot_streak)}"
-    system_content += "\n\n[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án."
+    dynamic_parts.append(build_context_info(channel, current_author, bot_streak))
+    if scene_outfit_block:
+        dynamic_parts.append(scene_outfit_block)
+    dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
     if affection_context and affection_context.get("is_sleeping"):
-        system_content += (
-            "\n[Đang ngủ] Trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>` ở cuối."
+        dynamic_parts.append(
+            "[Đang ngủ] Trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>` ở cuối."
         )
 
+    system_content = get_hoshino_system_prompt(nsfw=enable_nsfw)
     msgs = [{"role": "system", "content": system_content}]
 
     for m in collected:
@@ -272,10 +282,12 @@ async def build_messages_from_channel(
         msgs.append({"role": role, "content": content})
 
     text_part = f"{current_author.display_name}: {current_user_text}"
-    if scene_outfit_block:
+    if dynamic_parts:
         text_part = (
-            "[Hệ thống: trạng thái trang phục hiện tại, ưu tiên hơn mô tả cũ]\n"
-            f"{scene_outfit_block}\n\n{text_part}"
+            "[Hệ thống: ngữ cảnh nội bộ cập nhật cho lượt này, không phải lời của Sensei; "
+            "ưu tiên khi trả lời.]\n"
+            + "\n\n".join(dynamic_parts)
+            + f"\n\n{text_part}"
         )
     media_parts = []
     skipped = []
