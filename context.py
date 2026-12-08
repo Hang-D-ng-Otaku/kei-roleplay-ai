@@ -124,6 +124,11 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
         f"- Server: {guild_name}\n"
         f"- Kênh: {channel_display}\n"
         f"- Người đang nhắn: {current_author.display_name}\n"
+        + (
+            ""
+            if getattr(current_author, "bot", False)
+            else f'- Cách gọi: "{current_author.display_name}", "Sensei", "thầy" đều chỉ người này; "em" là Kei.\n'
+        )
         + (f"- Người gửi là bot: true\n- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n" if current_author.bot else "")
     )
 
@@ -293,13 +298,6 @@ async def build_messages_from_channel(
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
-    lower_text = (current_user_text or "").lower()
-    if "tát" in lower_text and ("mặt thầy" in lower_text or "mặt sensei" in lower_text):
-        dynamic_parts.append(
-            "[Hiểu hành động] \"mặt thầy/Sensei\" là mặt của Sensei, không phải Kei. "
-            "Cái tát giáng xuống mặt thầy = Sensei bị tát; Kei là người vừa tát (nếu ngữ cảnh do Kei làm). "
-            "KHÔNG được nói \"Thầy vừa tát em\" hay đảo ngược người bị tát."
-        )
     if not user_identity and not user_memory and not getattr(current_author, "bot", False):
         dynamic_parts.append(
             "[Xưng hô] Chưa có căn cứ giới tính của người đang nhắn: mặc định gọi \"Sensei\" và xưng \"em\"; "
