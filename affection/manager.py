@@ -311,7 +311,7 @@ class AffectionManager:
                             _delta = clamp_custom_bond(_delta)
                         _bond.adjust(uid, _delta)
                         if stats_out is not None:
-                            stats_out["bond"] = stats_out.get("bond", 0.0) + _delta
+                            stats_out["bond"] = _delta
                 except (ValueError, TypeError):
                     pass
             text = _BOND_TAG_RE.sub("", text)
@@ -455,15 +455,14 @@ class AffectionManager:
             was_sleeping = _mood.just_woke()
         _bond.touch(user_id)  # activity clock + any pending idle decay
 
-        b_before = _bond.get(user_id)
-        console.log(f"[bond] on_interaction() after get(): bond={b_before:.2f}", "DEBUG")
+        b = _bond.get(user_id)
+        console.log(f"[bond] on_interaction() after get(): bond={b:.2f}", "DEBUG")
         current_mood = _mood.get_for(user_id)   # how she feels toward THIS user scales the exp
-        exp = _bond.exp_for_message(b_before, mood=current_mood, mood_delta=mood_delta) * _relation.exp_mult(user_id)
+        exp = _bond.exp_for_message(b, mood=current_mood, mood_delta=mood_delta) * _relation.exp_mult(user_id)
         speedrun = await self.is_speedrun(user_id)
         if speedrun:
             exp *= SPEEDRUN_BOND_MULT
         b = _bond.add_and_get(user_id, exp)  # fire and forget - shutdown waits for all tasks
-        bond_gain = b - b_before
 
         if mood_delta != 0.0:
             _mood.nudge(mood_delta)
@@ -482,7 +481,6 @@ class AffectionManager:
             "mood_value":   d["valence"],
             "bond_line":    _bond.prompt_line(b),
             "bond_value":   b,
-            "bond_gain":    bond_gain,
             "special":      _special.prompt_line(user_id),
             "rel":          _relation.prompt_line(user_id, is_dm),
             "arousal_value": arousal_value,
