@@ -97,7 +97,7 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Kei (dropdown, `gift <món>` hoặc quà tự chọn)
-`{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn
+`{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn (mô tả cả bộ, không chỉ phụ kiện)
 `{config.BOT_PREFIX} help` - Xem lại danh sách lệnh này
 
 """

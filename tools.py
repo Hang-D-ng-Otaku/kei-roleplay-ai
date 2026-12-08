@@ -92,7 +92,7 @@ OUTFIT_TOOL_SCHEMA = {
     "type": "function",
     "function": {
         "name": "set_outfit",
-        "description": "Đổi trang phục Kei. 'outfit' là enum các bộ có sẵn (preset + bộ tự chọn của user, cập nhật realtime). Muốn tạo/sửa bộ tự chọn: bỏ trống 'outfit', dùng 'name' + 'description'; nếu 'name' đã có sẽ SỬA bộ đó thay vì tạo trùng.",
+        "description": "Đổi trang phục Kei. 'outfit' là enum các bộ có sẵn (preset + bộ tự chọn của user, cập nhật realtime). Muốn tạo/sửa bộ tự chọn: bỏ trống 'outfit', dùng 'name' + 'description'; nếu 'name' đã có sẽ SỬA bộ đó thay vì tạo trùng. 'description' phải là TOÀN BỘ bộ đồ hiện tại sau thay đổi (phần giữ nguyên + phần mới), không chỉ phụ kiện vừa thêm.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -107,7 +107,7 @@ OUTFIT_TOOL_SCHEMA = {
                 },
                 "description": {
                     "type": "string",
-                    "description": "Mô tả bộ tự chọn khi tạo/sửa.",
+                    "description": "Mô tả bộ tự chọn khi tạo/sửa. Phải ghi TOÀN BỘ bộ đồ hiện tại, không chỉ một phụ kiện.",
                 },
             },
             "required": [],

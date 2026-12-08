@@ -77,7 +77,7 @@ def scene_prompt_block(channel_id):
         f"{item['desc']}\n"
         "</outfit>\n"
         "[Giữ nguyên trang phục này cho các lượt tiếp theo; chỉ đổi khi cảnh thay đổi thật "
-        "hoặc có tag reset.]"
+        "hoặc có tag reset. Khi cập nhật, ghi TOÀN BỘ bộ đồ đang mặc, không chỉ phần vừa thay đổi.]"
     )
 
 def apply_scene_outfit_tags(text, channel_id, turn_id=None, apply=True):
@@ -275,7 +275,7 @@ def _public_desc(desc, lust):
 
 def _panel_embed(state, lust=0):
     c = resolve_state(state)
-    e = discord.Embed(title="🎀 Tủ đồ của Kei", description=f"**Đang mặc:** {c['label']}\n{_public_desc(c['desc'], lust)}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn.", color=0xE88BB5)
+    e = discord.Embed(title="🎀 Tủ đồ của Kei", description=f"**Đang mặc:** {c['label']}\n{_public_desc(c['desc'], lust)}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn (mô tả cả bộ đồ, không chỉ phụ kiện).", color=0xE88BB5)
     e.set_footer(text=f"Preset tự chọn: {len(state.get('custom', []))}/{MAX_CUSTOM}")
     return e
 
@@ -301,7 +301,7 @@ class OutfitSelect(discord.ui.Select):
 
 class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", placeholder="VD: Đồ đi học", max_length=MAX_NAME)
-    desc = discord.ui.TextInput(label="Mô tả trang phục", style=discord.TextStyle.paragraph, placeholder="Tóc, áo, váy, phụ kiện...", max_length=MAX_DESC)
+    desc = discord.ui.TextInput(label="Mô tả trọn bộ trang phục", style=discord.TextStyle.paragraph, placeholder="Cả bộ đang mặc: tóc, áo, váy/quần, phụ kiện... (không chỉ phụ kiện mới)", max_length=MAX_DESC)
     def __init__(self, view): super().__init__(); self.panel = view
     async def on_submit(self, it):
         if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
@@ -311,7 +311,7 @@ class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
 
 class EditOutfitModal(discord.ui.Modal, title="Sửa preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", max_length=MAX_NAME)
-    desc = discord.ui.TextInput(label="Mô tả trang phục", style=discord.TextStyle.paragraph, max_length=MAX_DESC)
+    desc = discord.ui.TextInput(label="Mô tả trọn bộ trang phục", style=discord.TextStyle.paragraph, placeholder="Cả bộ đang mặc, không chỉ phần vừa đổi...", max_length=MAX_DESC)
     def __init__(self, view, item):
         super().__init__(); self.panel = view; self.cid = item["id"]; self.name.default = item["name"]; self.desc.default = item["desc"]
     async def on_submit(self, it):
@@ -377,4 +377,4 @@ async def handle(message, arg):
     item = find_custom(await get_state(uid), arg)
     if item:
         err = await set_custom(uid, item["id"]); await message.channel.send(err or f"Đã đổi sang **{item['name']}**."); return
-    await message.channel.send("Không rõ preset. Dùng '!outfit' để mở tủ đồ, hoặc '!outfit set <mô tả>' để mặc đồ tự chọn.")
+    await message.channel.send("Không rõ preset. Dùng '!outfit' để mở tủ đồ, hoặc '!outfit set <mô tả cả bộ>' để mặc đồ tự chọn.")
