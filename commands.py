@@ -812,6 +812,10 @@ async def _milestones_embed(user_id: int, include_nsfw: bool = False) -> discord
         lines.append("**Đã ghi nhận:**")
         for row in rows:
             title = str(row.get("title") or "?").strip()
+            if row.get("event_key") == "first_special":
+                detail = str(row.get("detail") or "").strip()
+                if detail and detail != title:
+                    title = f"{title} — {detail}"
             lines.append(f"• {_intimacy_time(row.get('created_at'))} — {title}")
     else:
         lines.append("")
