@@ -295,8 +295,8 @@ async def build_messages_from_channel(
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
     if not user_identity and not user_memory and not getattr(current_author, "bot", False):
         dynamic_parts.append(
-            "[Xưng hô] Chưa có căn cứ giới tính của người đang nhắn: gọi bằng tên hiển thị hoặc \"bạn\"; "
-            "CẤM mặc định \"anh\"/\"chị\"/\"em\"."
+            "[Xưng hô] Chưa có căn cứ giới tính của người đang nhắn: mặc định gọi \"Sensei\" và xưng \"em\"; "
+            "CẤM mặc định \"anh\"/\"chị\"."
         )
     repeat_guard = _repeat_guard_block(collected)
     if repeat_guard:
