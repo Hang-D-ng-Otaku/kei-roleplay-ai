@@ -12,7 +12,7 @@ REL_EMOJI = {
 }
 PREFIX = "-# "
 _SHOCKED_RE = re.compile(r"^😱\s+Shocked:\s*(?P<reason>.+)$")
-_SHOCKED_MAX = 120
+_SHOCKED_MAX = 400
 FOOTER_RE = re.compile(r"^-# (?P<body>[^\n]*)$", re.MULTILINE)
 _ITEM_RE = re.compile(r"^(?P<emoji>\S+)\s+(?P<name>.+?)\s+(?P<val>[+-]?\d+(?:\.\d+)?)$")
 
