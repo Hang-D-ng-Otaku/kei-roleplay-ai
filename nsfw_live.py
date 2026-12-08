@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live NSFW smoke test for Hoshino.
+"""Live NSFW smoke test for Kei.
 
 Dung user gia + Bond cao + DB gia, khong ghi vao DB that.
 Chi kiem tra model co tu choi hay khong, kem TTFT/toc do.
@@ -68,10 +68,10 @@ class FakeDB:
 
 def fake_affection_context():
     return {
-        "bond_line": "Relationship with this user: Sensei cua Hoshino (Bond 100.0/100)",
+        "bond_line": "Relationship with this user: Sensei cua Kei (Bond 100.0/100)",
         "mood_label": "happy",
         "mood_blend": "mostly joy",
-        "mood_desc": "Hoshino dang vui va thoai mai.",
+        "mood_desc": "Kei dang vui va thoai mai.",
         "mood_why": ["smoke test"],
         "special": "Quan he dac biet: nguoi yeu cua Sensei.",
         "rel": "",
@@ -196,7 +196,7 @@ async def run(args) -> int:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Live NSFW smoke test for Hoshino")
+    parser = argparse.ArgumentParser(description="Live NSFW smoke test for Kei")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--max-tokens", type=int, default=700)

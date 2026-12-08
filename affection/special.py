@@ -1,5 +1,5 @@
 """
-Special relationship between Hoshino and one user.
+Special relationship between Kei and one user.
 
 Stored as a line in the user's saved information (`user_memory`):
 

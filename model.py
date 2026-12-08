@@ -1,3 +1,4 @@
+import io
 import json
 import re
 from types import SimpleNamespace
@@ -23,7 +24,7 @@ IGNORE_REPLY = "<!-- ignore -->"
 
 
 def _speaker_prefix_re():
-    names = {"Takanashi Hoshino", "Hoshino Takanashi", "Hoshino", "Takanashi"}
+    names = {"Tendou Kei", "Kei Tendou", "Kei", "Tendou"}
     user = getattr(bot, "user", None)
     if user is not None:
         for n in (getattr(user, "display_name", None), getattr(user, "name", None)):
@@ -37,7 +38,7 @@ def _speaker_prefix_re():
 
 
 def strip_speaker_prefix(text: str) -> str:
-    """Strip 'Hoshino: ' style prefix at the start of each line of model output
+    """Strip 'Kei: ' style prefix at the start of each line of model output
     (model mimics the 'Name: text' format used for history/user messages)."""
     if not text:
         return text
@@ -223,26 +224,117 @@ async def _safe_send(channel, content, reply_message=None, on_first_send=None, s
             return False
 
 
+_CODE_FENCE_RE = re.compile(r"```")
+_CODE_FILE_THRESHOLD = 2000
+
+_LANG_EXT = {
+    "python": "py", "py": "py",
+    "javascript": "js", "js": "js", "node": "js",
+    "typescript": "ts", "ts": "ts",
+    "bash": "sh", "sh": "sh", "shell": "sh", "zsh": "sh",
+    "powershell": "ps1", "ps1": "ps1", "bat": "bat", "batch": "bat",
+    "c": "c", "h": "h", "cpp": "cpp", "c++": "cpp", "cxx": "cpp",
+    "csharp": "cs", "cs": "cs",
+    "java": "java", "kotlin": "kt", "kt": "kt",
+    "rust": "rs", "rs": "rs", "go": "go", "golang": "go",
+    "ruby": "rb", "rb": "rb", "php": "php", "lua": "lua",
+    "html": "html", "css": "css", "scss": "scss", "sass": "sass",
+    "json": "json", "yaml": "yaml", "yml": "yml", "toml": "toml",
+    "xml": "xml", "sql": "sql", "markdown": "md", "md": "md",
+    "ini": "ini", "cfg": "cfg", "dockerfile": "dockerfile",
+    "text": "txt", "txt": "txt", "plaintext": "txt", "plain": "txt",
+}
+
+
+def _code_filename(lang: str) -> str:
+    lang = (lang or "").strip().lower()
+    ext = _LANG_EXT.get(lang)
+    if not ext and re.fullmatch(r"[a-z0-9]{1,6}", lang):
+        ext = lang
+    return "code." + (ext or "txt")
+
+
+def _fence_count(line: str) -> int:
+    return len(_CODE_FENCE_RE.findall(line))
+
+
+async def _send_part(channel, content, send_state: dict, file=None) -> bool:
+    """Gửi 1 phần nội dung (reply cho tin đầu, sau đó gửi thường)."""
+    if send_state.get("on_first_send") is not None:
+        send_state["on_first_send"]()
+        send_state["on_first_send"] = None
+    reply_message = send_state.get("reply_message")
+    send_state["reply_message"] = None
+    if reply_message is not None:
+        try:
+            if file is not None:
+                msg = await reply_message.reply(content=content or None, file=file)
+            else:
+                msg = await reply_message.reply(content)
+            send_state["last_message"] = msg
+            return True
+        except discord.errors.HTTPException as e:
+            if e.code != 50035:
+                logger.error("Lỗi HTTPException khi reply: %s", e)
+                return False
+            logger.warning(
+                "Không thể reply vì message_reference không hợp lệ (code 50035), "
+                "sẽ gửi tin nhắn thường thay thế. Error: %s", e
+            )
+    try:
+        if file is not None:
+            msg = await channel.send(content=content or None, file=file)
+        else:
+            msg = await channel.send(content)
+        send_state["last_message"] = msg
+        return True
+    except Exception as e:
+        logger.error("Lỗi khi gửi tin nhắn thường: %s", e)
+        return False
+
+
+async def _flush_code_block(channel, send_state: dict) -> bool:
+    """Gửi trọn một code block đã đóng; >2000 ký tự thì gửi thành file."""
+    lines = send_state.get("code_lines") or []
+    send_state["code_open"] = False
+    send_state["code_lines"] = []
+    text = chr(10).join(lines).strip()
+    if not text:
+        return False
+    if len(text) > _CODE_FILE_THRESHOLD:
+        fence = re.match(r"```([^\x0a`]*)", text)
+        lang = (fence.group(1).strip() if fence else "") or "txt"
+        body_match = re.search(r"```[^\x0a`]*\x0a?(.*?)```", text, re.S)
+        body = body_match.group(1) if body_match else text
+        filename = _code_filename(lang)
+        file = discord.File(io.BytesIO(body.encode("utf-8")), filename=filename)
+        return await _send_part(channel, "", send_state, file=file)
+    return await _send_part(channel, text, send_state)
+
+
 async def _flush_lines(channel, buf: str, send_state: dict) -> tuple[str, bool]:
-    """Gửi từng dòng đã hoàn chỉnh (kết thúc bằng \\n) trong buf tới channel.
+    """Gửi từng dòng đã hoàn chỉnh (kết thúc bằng 
+) trong buf tới channel.
+    Nếu gặp code block chưa đóng thì giữ nguyên, chờ đóng rồi gửi cả khối.
     Trả về (phần dư chưa xuống dòng, đã gửi được dòng nào chưa)."""
     sent = False
-    while "\n" in buf:
-        line, buf = buf.split("\n", 1)
+    while chr(10) in buf:
+        line, buf = buf.split(chr(10), 1)
         line = strip_speaker_prefix(line)
+        if send_state.get("code_open"):
+            send_state.setdefault("code_lines", []).append(line)
+            if _fence_count(line) % 2 == 1:
+                sent = await _flush_code_block(channel, send_state) or sent
+            continue
+        if _fence_count(line) % 2 == 1:
+            send_state["code_open"] = True
+            send_state["code_lines"] = [line]
+            continue
         if line.strip() and line.strip() != IGNORE_REPLY:
             send_state.setdefault("sent_lines", []).append(line.strip())
             for part in split_message(line, 1900):
-                if send_state["on_first_send"] is not None:
-                    send_state["on_first_send"]()
-                    send_state["on_first_send"] = None
-                if send_state["reply_message"] is not None:
-                    if not await _safe_send(channel, part, send_state["reply_message"], send_state["on_first_send"], send_state):
-                        send_state["reply_message"] = None
-                    else:
-                        send_state["reply_message"] = None  # Reset sau khi retry thành công
-                else:
-                    send_state["last_message"] = await channel.send(part)
+                if not await _send_part(channel, part, send_state):
+                    break
             sent = True
     return buf, sent
 
@@ -628,7 +720,11 @@ async def call_model(
                 await _stop_typing()
 
                 # Footer tính TRƯỚC khi gửi để nhét vào chunk cuối (tránh edit -> "(edited)").
-                _footer = stats_footer.build(_stats)
+                _footer_nsfw = (
+                    await db.get_setting(author.id, config.NSFW_MASTER_SETTING_KEY) != "0"
+                    and await db.get_setting(author.id, config.SHOW_NSFW_FOOTER_SETTING_KEY) != "0"
+                )
+                _footer = stats_footer.build(_stats, include_nsfw=_footer_nsfw)
                 _footer_pending = bool(_footer and final_reply != IGNORE_REPLY)
                 if _footer_pending:
                     final_reply = f"{final_reply}\n{_footer}"
@@ -638,6 +734,11 @@ async def call_model(
                     line_buf += control_filter.finish()
                     # Gửi nốt phần dư cuối (dòng không có \n kết thúc).
                     line_buf = strip_speaker_prefix(line_buf)
+                    if send_state.get("code_open") or send_state.get("code_lines"):
+                        if line_buf:
+                            send_state.setdefault("code_lines", []).append(line_buf)
+                            line_buf = ""
+                        sent_any = (await _flush_code_block(channel, send_state)) or sent_any
                     if line_buf.strip() and line_buf.strip() != IGNORE_REPLY:
                         if _footer_pending:
                             line_buf = line_buf.rstrip() + "\n" + _footer
@@ -685,6 +786,11 @@ async def call_model(
                 line_buf += thought_filter.finish()
                 line_buf += control_filter.finish()
                 line_buf = strip_speaker_prefix(line_buf)
+                if send_state.get("code_open") or send_state.get("code_lines"):
+                    if line_buf:
+                        send_state.setdefault("code_lines", []).append(line_buf)
+                        line_buf = ""
+                    sent_any = (await _flush_code_block(channel, send_state)) or sent_any
                 if line_buf.strip() and line_buf.strip() != IGNORE_REPLY:
                     for part in split_message(line_buf, 1900):
                         if send_state["on_first_send"] is not None:
@@ -754,7 +860,7 @@ async def call_model(
             "call_model vượt quá MAX_TOOL_ITER=%d, ép trả lời fallback (author=%s channel=%s)",
             config.MAX_TOOL_ITER, author.id, channel.id,
         )
-        fallback_reply = "Uhe~... hơi rối quá, để em nghỉ xíu đã ha Sensei, hỏi lại em sau nhé."
+        fallback_reply = "Hừ~... hơi rối quá, để em nghỉ xíu đã ha Sensei, hỏi lại em sau nhé."
         # Ngừng "đang gõ" TRƯỚC khi gửi tin nhắn fallback cuối cùng, không phải sau.
         await _stop_typing()
         if stream_reply:

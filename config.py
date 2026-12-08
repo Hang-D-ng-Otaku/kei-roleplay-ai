@@ -102,7 +102,7 @@ CONTROL_SECRET = os.environ.get("CONTROL_SECRET", "")
 
 JINA_API_KEY = ""
 
-DB_PATH = _database_path("database/hoshino_bot.db")
+DB_PATH = _database_path("database/kei_bot.db")
 
 # Số lượt hội thoại giữ lại; tin liên tiếp cùng người gửi được tính là 1 lượt.
 HISTORY_LIMIT = 30
@@ -121,7 +121,7 @@ REFLECTION_MAX_TOKENS = 8192
 DAILY_SUMMARY_TIMEOUT_SECONDS = 90
 DAILY_SUMMARY_MAX_TOKENS = 149
 
-BOT_PREFIX = "!hoshino"
+BOT_PREFIX = "!kei"
 MAX_TOOL_ITER = 4
 MAX_OUTPUT_TOKENS_DEFAULT = 8192
 MAX_OUTPUT_TOKENS_LIMIT = 16384
@@ -133,7 +133,7 @@ LLM_RETRY_BASE_DELAY = 1.5      # giây, nhân đôi mỗi lần: 1.5s, 3s, 6s..
 LLM_RETRY_MAX_DELAY = 20.0      # chặn trên cho backoff và Retry-After
 LLM_RETRY_STATUSES = (408, 409, 429, 500, 502, 503, 504)
 
-CLEAR_CONFIRM_TEXT = "Uhe~, ok Sensei, em xoá trí nhớ tạm ở đây từ giờ trở đi nha!"
+CLEAR_CONFIRM_TEXT = "Hừ~, ok Sensei, em xoá trí nhớ tạm ở đây từ giờ trở đi nha!"
 
 TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".csv", ".log", ".json", ".yaml", ".yml",
@@ -175,21 +175,21 @@ AFFECTION_BASE_EXP_MAX = 1.2
 
 AFFECTION_RANKS = (
     (0, 10, "Người lạ - Xã giao lịch sự, giữ khoảng cách", 1.00),
-    (10, 25, "Quen biết - Lười biếng, trêu chọc xã giao", 0.75),
-    (25, 45, "Bạn bớt lạ - Thoải mái rủ rê trốn việc cùng", 0.55),
+    (10, 25, "Quen biết - Lạnh lùng, trêu chọc xã giao", 0.75),
+    (25, 45, "Bạn bớt lạ - Thoải mái rủ rê đi chơi cùng", 0.55),
     (45, 60, "Sensei đáng tin - Coi là người lớn dựa dẫm được, nhưng vẫn giấu quá khứ", 0.38),
     (60, 75, "Ranh giới mở lòng - Bắt đầu rạn nứt bức tường tâm lý, phụ thuộc ngầm", 0.25),
     (75, 90, "Điểm tựa quý giá - Mở lòng hoàn toàn.", 0.14),
     (90, 100, "Tri kỷ không thể thay thế - Được chữa lành tổn thương quá khứ, gắn bó tuyệt đối", 0.07),
-    (100, 101, "Báu vật quan trọng nhất của Hoshino", 0.00),
+    (100, 101, "Báu vật quan trọng nhất của Kei", 0.00),
 )
 
 AFFECTION_MOOD_LEVELS = (
-    (-100, -60, "distressed", "Hoshino đang rất suy sụp, hoang mang hoặc bị tổn thương nặng."),
-    (-60, -20, "unhappy", "Hoshino đang bực bội, dỗi hoặc khó chịu trong người."),
-    (-20, 20, "neutral", "Hoshino đang thong thả, lười biếng đúng kiểu thường ngày."),
-    (20, 60, "cheerful", "Hoshino đang vui vẻ, thoải mái và thích trêu đùa Sensei."),
-    (60, 101, "happy", "Hoshino đang cực kỳ vui vẻ và tràn đầy năng lượng."),
+    (-100, -60, "distressed", "Kei đang rất suy sụp, hoang mang hoặc bị tổn thương nặng."),
+    (-60, -20, "unhappy", "Kei đang bực bội, dỗi hoặc khó chịu trong người."),
+    (-20, 20, "neutral", "Kei đang thong thả, lạnh lùng đúng kiểu thường ngày."),
+    (20, 60, "cheerful", "Kei đang vui vẻ, thoải mái và thích trêu đùa Sensei."),
+    (60, 101, "happy", "Kei đang cực kỳ vui vẻ và tràn đầy năng lượng."),
 )
 
 AFFECTION_TICK_INTERVAL = 10.0
@@ -234,6 +234,10 @@ TEMP_READ_EVERY_N = AFFECTION_TEMP_READ_EVERY_N
 
 # Idle / sleep thresholds (seconds)
 SLEEP_AFTER = AFFECTION_SLEEP_AFTER
+AUTO_SLEEP_IDLE_SECONDS = 3600.0
+AUTO_SLEEP_ONLY_AT_NIGHT = True
+SLEEP_NIGHT_START_HOUR = 23
+SLEEP_NIGHT_END_HOUR = 6
 WAKE_DISPLAY_WINDOW = AFFECTION_WAKE_DISPLAY_WINDOW
 
 # CPU temperature thresholds (aliases to the legacy AFFECTION_* values)
@@ -301,8 +305,8 @@ POSITIVE_EMOS = ("joy", "warmth", "excitement", "curiosity")
 NEGATIVE_EMOS = ("sadness", "anger", "anxiety")
 
 EMO_BASELINE = {
-    "joy": 0.25, "warmth": 0.30, "excitement": 0.10, "sadness": 0.05, "anger": 0.02,
-    "anxiety": 0.05, "surprise": 0.0, "fatigue": 0.05, "curiosity": 0.20,
+    "joy": 0.25, "warmth": 0.30, "excitement": 0.10, "sadness": 0.05, "anger": 0.03,
+    "anxiety": 0.05, "surprise": 0.0, "fatigue": 0.02, "curiosity": 0.25,
 }
 EMO_HALFLIFE = {
     "joy": 40 * 60, "warmth": 90 * 60, "excitement": 20 * 60, "sadness": 120 * 60, "anger": 60 * 60,
@@ -369,29 +373,29 @@ CAUSE_MAX_AGE = 48 * 3600.0
 CAUSE_MAX_PER_EMO = 3
 CAUSE_TOTAL_MAX = 200
 
-FATIGUE_RISE_HALFLIFE = 45 * 60
+FATIGUE_RISE_HALFLIFE = 90 * 60
 FATIGUE_SLEEP_HALFLIFE = 30 * 60
 FATIGUE_ACTIVITY_WINDOW = 1800.0
 FATIGUE_ACTIVITY_FULL = 60
-FATIGUE_ACTIVITY_MAX = 0.10
-FATIGUE_NIGHT_BONUS = 0.15
-FATIGUE_LATE_BONUS = 0.05
-FATIGUE_WAKE_BUMP = 0.05
+FATIGUE_ACTIVITY_MAX = 0.06
+FATIGUE_NIGHT_BONUS = 0.08
+FATIGUE_LATE_BONUS = 0.03
+FATIGUE_WAKE_BUMP = 0.03
 SLEEP_JOY_REGEN_PER_TICK = 0.001
 SLEEP_JOY_CAP = 0.45
 
-LABEL_THRESHOLDS = {"surprise": 0.30, "anger": 0.12, "sadness": 0.12, "excitement": 0.15, "joy": 0.12, "warmth": 0.10}
+LABEL_THRESHOLDS = {"surprise": 0.30, "anger": 0.10, "sadness": 0.12, "excitement": 0.15, "joy": 0.12, "warmth": 0.10}
 LABEL_DELIGHTED_JOY = 0.65
 EMO_DRIFT_STD = 0.002
 
 MOOD_LABEL_DESC = {
-    "default": "Hoshino đang ở trạng thái thường ngày, thong thả và lười biếng đúng kiểu.",
-    "happy": "Hoshino đang vui vẻ, ấm áp và dễ gần.",
-    "delighted": "Hoshino đang cực kỳ vui, tíu tít và tinh nghịch.",
-    "motivated": "Hoshino đang tràn đầy năng lượng và hào hứng.",
-    "sad": "Hoshino đang buồn và hơi thu mình lại.",
-    "angered": "Hoshino đang thực sự giận, lạnh nhạt và khó chịu.",
-    "shocked": "Hoshino đang sốc, hoàn toàn bất ngờ.",
+    "default": "Kei đang ở trạng thái thường ngày, lạnh lùng, kiêu hãnh, hơi cáu nhưng vẫn để ý Sensei.",
+    "happy": "Kei đang vui nhưng cố giấu bằng vẻ tsundere, giọng vẫn hơi gắt.",
+    "delighted": "Kei đang cực kỳ vui, bật cười tinh nghịch rồi lập tức đỏ mặt quay đi.",
+    "motivated": "Kei đang tràn đầy năng lượng, ánh mắt sắc lạnh đầy tự tin.",
+    "sad": "Kei đang buồn nhưng cố tỏ ra không sao, thu mình lại.",
+    "angered": "Kei đang thực sự giận, lạnh nhạt, nói cay và tránh ánh mắt Sensei.",
+    "shocked": "Kei đang sốc, mắt mở to rồi lập tức quay mặt giấu biểu cảm.",
 }
 
 # ── Speedrun mode ──
@@ -402,6 +406,14 @@ SPEEDRUN_BOND_START = 60.0
 SPEEDRUN_LUST_BONUS = 4
 SPEEDRUN_BOND_MULT = 2.5
 SPEEDRUN_NSFW_BOND_THRESHOLD = 50.0
+
+# ── Bật/tắt hiển thị NSFW (chỉ ẩn hiển thị, không tắt logic AI) ──
+# Mặc định (None) = BẬT. Giá trị "0" = TẮT.
+NSFW_MASTER_SETTING_KEY = "nsfw_master"           # master: tắt -> ẩn mọi mục NSFW bên dưới
+SHOW_LUST_LEVEL_SETTING_KEY = "show_lust_level"   # dòng "🔥 Lust nền lvX/5"
+LUST_BAR_SETTING_KEY = "lust_bar"                 # thanh "💦 Độ dâm"
+SHOW_AROUSAL_SETTING_KEY = "show_arousal"         # dòng "💗 Độ nứng / arousal"
+SHOW_NSFW_FOOTER_SETTING_KEY = "show_nsfw_footer" # Lust/Arousal trong footer mỗi reply
 
 # ── Lust (persistent level) + Arousal (transient) ──
 # Lust = tính cách dâm LÂU DÀI, lưu DB theo cấp độ 0..LUST_MAX_LEVEL, mặc định KHÔNG decay.

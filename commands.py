@@ -17,7 +17,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Cấu hình endpoint/model riêng bằng embed và modal\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (provider; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
 )
 
 _MOOD_VI = {
@@ -77,12 +77,12 @@ def _vi_why(line: str) -> str:
         line = pattern.sub(replacement, line)
     return line
 
-HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
-`{config.BOT_PREFIX} <nội dung>` - Nói chuyện với Hoshino
-{_CONFIG_HELP_LINE}{_MODEL_HELP_LINE}`{config.BOT_PREFIX} clear` - Đánh dấu mốc, Hoshino sẽ không đọc lịch sử cũ hơn mốc này nữa
-`{config.BOT_PREFIX} addchannel` - Bật auto-respond cho kênh hiện tại (Hoshino trả lời mọi tin nhắn, không cần prefix/mention)
+HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
+`{config.BOT_PREFIX} <nội dung>` - Nói chuyện với Kei
+{_CONFIG_HELP_LINE}{_MODEL_HELP_LINE}`{config.BOT_PREFIX} clear` - Đánh dấu mốc, Kei sẽ không đọc lịch sử cũ hơn mốc này nữa
+`{config.BOT_PREFIX} addchannel` - Bật auto-respond cho kênh hiện tại (Kei trả lời mọi tin nhắn, không cần prefix/mention)
 `{config.BOT_PREFIX} removechannel` - Tắt auto-respond cho kênh hiện tại
-`{config.BOT_PREFIX} remember <nội dung>` - Nhờ Hoshino ghi nhớ điều gì đó về bạn
+`{config.BOT_PREFIX} remember <nội dung>` - Nhờ Kei ghi nhớ điều gì đó về bạn
 `{config.BOT_PREFIX} identity` - Đặt/sửa identity (mô tả bản thân/nhân vật) luôn được nạp vào context
 `{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
@@ -96,7 +96,7 @@ HELP_TEXT = f"""**Lệnh của Hoshino Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
 `{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
-`{config.BOT_PREFIX} gift` - Tặng quà cho Hoshino (dropdown, `gift <món>` hoặc quà tự chọn)
+`{config.BOT_PREFIX} gift` - Tặng quà cho Kei (dropdown, `gift <món>` hoặc quà tự chọn)
 `{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn
 `{config.BOT_PREFIX} help` - Xem lại danh sách lệnh này
 
@@ -196,7 +196,7 @@ class ModelSelectView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
-                "Uhe~... cái dropdown này của người khác mà Sensei.", ephemeral=True
+                "Hừ~... cái dropdown này của người khác mà Sensei.", ephemeral=True
             )
             return False
         return True
@@ -296,7 +296,7 @@ def _config_embed(
         ),
         inline=False,
     )
-    embed.set_footer(text="Model sẽ tự dò từ endpoint; model riêng hiện trong !hoshino model.")
+    embed.set_footer(text="Model sẽ tự dò từ endpoint; model riêng hiện trong !kei model.")
     return embed
 
 
@@ -477,7 +477,7 @@ class EndpointConfigView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
-                "Uhe~... bảng cấu hình này của người khác mà Sensei.", ephemeral=True
+                "Hừ~... bảng cấu hình này của người khác mà Sensei.", ephemeral=True
             )
             return False
         return True
@@ -518,6 +518,245 @@ class EndpointConfigView(discord.ui.View):
 
     async def on_timeout(self):
         self.stop()
+
+
+async def _settings_state(user_id: int) -> dict:
+    """Đọc trạng thái các toggle hiển thị (giá trị "0" = tắt, còn lại = bật)."""
+
+    async def _on(key: str) -> bool:
+        return await db.get_setting(user_id, key) != "0"
+
+    return {
+        "nsfw_master": await _on(config.NSFW_MASTER_SETTING_KEY),
+        "show_lust_level": await _on(config.SHOW_LUST_LEVEL_SETTING_KEY),
+        "lust_bar": await _on(config.LUST_BAR_SETTING_KEY),
+        "show_arousal": await _on(config.SHOW_AROUSAL_SETTING_KEY),
+        "show_nsfw_footer": await _on(config.SHOW_NSFW_FOOTER_SETTING_KEY),
+        "action_style": await _on(config.ACTION_STYLE_SETTING_KEY),
+    }
+
+
+_SETTING_KEY_BY_NAME = {
+    "nsfw_master": config.NSFW_MASTER_SETTING_KEY,
+    "show_lust_level": config.SHOW_LUST_LEVEL_SETTING_KEY,
+    "lust_bar": config.LUST_BAR_SETTING_KEY,
+    "show_arousal": config.SHOW_AROUSAL_SETTING_KEY,
+    "show_nsfw_footer": config.SHOW_NSFW_FOOTER_SETTING_KEY,
+    "action_style": config.ACTION_STYLE_SETTING_KEY,
+}
+
+
+def _onoff(enabled: bool) -> str:
+    return "🟢 BẬT" if enabled else "🔴 TẮT"
+
+
+class ConfigView(discord.ui.View):
+    """Bảng cấu hình chính; phần NSFW tách sang bảng riêng."""
+
+    def __init__(self, owner_id: int, profiles: list[dict], current_info: dict | None, settings: dict):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.profiles = list(profiles)
+        self.current_info = dict(current_info or {})
+        self.settings = dict(settings)
+        self._sync_action_button()
+
+    def _sync_action_button(self):
+        button = self.toggle_action
+        enabled = bool(self.settings.get("action_style"))
+        button.label = f"✍️ Hành động: {'BẬT' if enabled else 'TẮT'}"
+        button.style = discord.ButtonStyle.success if enabled else discord.ButtonStyle.secondary
+
+    def render_embed(self) -> discord.Embed:
+        embed = discord.Embed(
+            title="⚙️ Bảng cấu hình của Sensei",
+            description="Cấu hình provider mở bảng riêng; phần NSFW cũng có bảng riêng.",
+            colour=discord.Colour.blurple(),
+        )
+        label = self.current_info.get("name") or self.current_info.get("id") or "mặc định"
+        desc = (self.current_info.get("description") or "").strip()
+        if not desc:
+            desc = (
+                endpoint_profiles.capability_label(self.current_info)
+                if self.current_info
+                else "Chưa đọc được model hiện tại."
+            )
+        source = "endpoint riêng" if self.current_info.get("profile_id") else "danh sách chung"
+        embed.add_field(
+            name="Model đang dùng",
+            value=f"**{label}**\n{desc}\n-# Nguồn: {source}",
+            inline=False,
+        )
+        if self.settings.get("nsfw_master"):
+            nsfw_line = " · ".join(
+                (
+                    f"🔥 Lust nền: {_onoff(bool(self.settings.get('show_lust_level')))}",
+                    f"💦 Độ dâm: {_onoff(bool(self.settings.get('lust_bar')))}",
+                    f"💗 Độ nứng: {_onoff(bool(self.settings.get('show_arousal')))}",
+                    f"🧾 Footer: {_onoff(bool(self.settings.get('show_nsfw_footer')))}",
+                )
+            )
+            nsfw_summary = f"🔞 NSFW: 🟢 BẬT\n{nsfw_line}"
+        else:
+            nsfw_summary = "🔞 NSFW: 🔴 TẮT — đang ẩn toàn bộ mục NSFW."
+        embed.add_field(name="NSFW", value=nsfw_summary, inline=False)
+        embed.add_field(
+            name="Khác",
+            value=f"✍️ Mô tả hành động: {_onoff(bool(self.settings.get('action_style')))}",
+            inline=False,
+        )
+        embed.set_footer(text="Bảng riêng của bạn · chỉ áp dụng cho bạn")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Hừ~... bảng cấu hình này của người khác mà Sensei.", ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="🌐 Cấu hình provider", style=discord.ButtonStyle.primary, row=0)
+    async def open_provider(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = EndpointConfigView(self.owner_id, self.profiles, self.current_info)
+        view.config_message = await interaction.response.send_message(
+            embed=_config_embed(
+                self.profiles,
+                endpoint_profiles.encryption_configured(),
+                self.current_info,
+            ),
+            view=view,
+        )
+
+    @discord.ui.button(label="🔞 Cấu hình NSFW", style=discord.ButtonStyle.danger, row=0)
+    async def open_nsfw(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = NsfwConfigView(self.owner_id, self.profiles, self.current_info, self.settings)
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="✍️ Hành động: BẬT", style=discord.ButtonStyle.success, row=1)
+    async def toggle_action(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.settings["action_style"] = not self.settings.get("action_style")
+        await db.set_setting(
+            self.owner_id,
+            config.ACTION_STYLE_SETTING_KEY,
+            "1" if self.settings["action_style"] else "0",
+        )
+        self._sync_action_button()
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    @discord.ui.button(label="Đóng", style=discord.ButtonStyle.secondary, row=1)
+    async def close_panel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            content="Đã đóng bảng cấu hình.", embed=None, view=None
+        )
+        self.stop()
+
+
+class NsfwConfigView(discord.ui.View):
+    """Bảng con: bật/tắt hiển thị các mục NSFW (không đụng dữ liệu/logic AI)."""
+
+    _GRANULAR = (
+        ("show_lust_level", "🔥 Lust nền"),
+        ("lust_bar", "💦 Độ dâm"),
+        ("show_arousal", "💗 Độ nứng"),
+        ("show_nsfw_footer", "🧾 Footer"),
+    )
+
+    def __init__(self, owner_id: int, profiles: list[dict], current_info: dict | None, settings: dict):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.profiles = list(profiles)
+        self.current_info = dict(current_info or {})
+        self.settings = dict(settings)
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        master = bool(self.settings.get("nsfw_master"))
+        master_button = self.toggle_nsfw_master
+        master_button.label = f"🔞 NSFW tổng: {'BẬT' if master else 'TẮT'}"
+        master_button.style = (
+            discord.ButtonStyle.success if master else discord.ButtonStyle.secondary
+        )
+        labels = dict(self._GRANULAR)
+        for name, button in (
+            ("show_lust_level", self.toggle_lust_level),
+            ("lust_bar", self.toggle_lust_bar),
+            ("show_arousal", self.toggle_arousal),
+            ("show_nsfw_footer", self.toggle_footer),
+        ):
+            enabled = bool(self.settings.get(name))
+            button.label = f"{labels[name]}: {'BẬT' if enabled else 'TẮT'}"
+            button.style = (
+                discord.ButtonStyle.success if enabled and master else discord.ButtonStyle.secondary
+            )
+            button.disabled = not master
+
+    def render_embed(self) -> discord.Embed:
+        embed = discord.Embed(
+            title="🔞 Cấu hình NSFW",
+            description="Chỉ ẩn hiển thị, không xoá dữ liệu hay tắt logic AI.",
+            colour=discord.Colour.red(),
+        )
+        master = bool(self.settings.get("nsfw_master"))
+        embed.add_field(
+            name="Tổng",
+            value=(
+                "🟢 BẬT — các mục dưới hoạt động."
+                if master
+                else "🔴 TẮT — đang ẩn toàn bộ mục NSFW bên dưới."
+            ),
+            inline=False,
+        )
+        lines = [
+            f"{label}: {_onoff(bool(self.settings.get(name)))}"
+            for name, label in self._GRANULAR
+        ]
+        embed.add_field(name="Hiển thị thân mật", value="\n".join(lines), inline=False)
+        embed.set_footer(text="Bảng riêng của bạn · chỉ áp dụng cho bạn")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Hừ~... bảng cấu hình này của người khác mà Sensei.", ephemeral=True
+            )
+            return False
+        return True
+
+    async def _toggle(self, interaction: discord.Interaction, name: str):
+        self.settings[name] = not self.settings.get(name)
+        await db.set_setting(
+            self.owner_id,
+            _SETTING_KEY_BY_NAME[name],
+            "1" if self.settings[name] else "0",
+        )
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    @discord.ui.button(label="🔞 NSFW tổng: BẬT", style=discord.ButtonStyle.success, row=0)
+    async def toggle_nsfw_master(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._toggle(interaction, "nsfw_master")
+
+    @discord.ui.button(label="🔥 Lust nền: BẬT", style=discord.ButtonStyle.success, row=0)
+    async def toggle_lust_level(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._toggle(interaction, "show_lust_level")
+
+    @discord.ui.button(label="💦 Độ dâm: BẬT", style=discord.ButtonStyle.success, row=0)
+    async def toggle_lust_bar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._toggle(interaction, "lust_bar")
+
+    @discord.ui.button(label="💗 Độ nứng: BẬT", style=discord.ButtonStyle.success, row=1)
+    async def toggle_arousal(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._toggle(interaction, "show_arousal")
+
+    @discord.ui.button(label="🧾 Footer: BẬT", style=discord.ButtonStyle.success, row=1)
+    async def toggle_footer(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._toggle(interaction, "show_nsfw_footer")
+
+    @discord.ui.button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+    async def back_to_main(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = ConfigView(self.owner_id, self.profiles, self.current_info, self.settings)
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
 
 
 class IdentityModal(discord.ui.Modal, title="Identity của bạn"):
@@ -616,7 +855,7 @@ class IdentityView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
             await interaction.response.send_message(
-                "Uhe~... identity này của người khác mà Sensei.", ephemeral=True
+                "Hừ~... identity này của người khác mà Sensei.", ephemeral=True
             )
             return False
         return True
@@ -915,7 +1154,7 @@ class IntimacyStatsView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.user_id:
             await interaction.response.send_message(
-                "Uhe~ mấy số này của người khác mà...", ephemeral=True
+                "Hừ~ mấy số này của người khác mà...", ephemeral=True
             )
             return False
         return True
@@ -975,19 +1214,15 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         except Exception:
             logger.exception("Không đọc được model hiện tại của user=%s", message.author.id)
             current_info = None
-        view = EndpointConfigView(message.author.id, profiles, current_info)
-        view.config_message = await message.channel.send(
-            embed=_config_embed(
-                profiles, endpoint_profiles.encryption_configured(), current_info
-            ),
-            view=view,
-        )
+        settings = await _settings_state(message.author.id)
+        view = ConfigView(message.author.id, profiles, current_info, settings)
+        await message.channel.send(embed=view.render_embed(), view=view)
         return True
 
     if lowered in ("addchannel", "add channel"):
         perms = getattr(message.author, "guild_permissions", None)
         if not message.guild or not (perms and perms.manage_guild):
-            await message.channel.send("Uhe~... cái này cần quyền quản lý server mới bật được á Sensei.")
+            await message.channel.send("Hừ~... cái này cần quyền quản lý server mới bật được á Sensei.")
             return True
         await db.add_auto_channel(message.channel.id, message.guild.id)
         await message.channel.send(f"Đã bật auto-respond ở kênh này. Giờ em sẽ trả lời mọi tin nhắn ở đây luôn~")
@@ -996,7 +1231,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
     if lowered in ("removechannel", "remove channel"):
         perms = getattr(message.author, "guild_permissions", None)
         if not message.guild or not (perms and perms.manage_guild):
-            await message.channel.send("Uhe~... cái này cần quyền quản lý server mới tắt được á Sensei.")
+            await message.channel.send("Hừ~... cái này cần quyền quản lý server mới tắt được á Sensei.")
             return True
         removed = await db.remove_auto_channel(message.channel.id)
         if removed:
@@ -1009,7 +1244,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         note = user_text[len("remember "):].strip()
         if note:
             await db.append_memory(message.author.id, note)
-            await message.channel.send("Uhe~ em nhớ rồi đó nha.")
+            await message.channel.send("Hừ~ em nhớ rồi đó nha.")
         else:
             await message.channel.send("Nhớ... cái gì cơ Sensei? Chưa thấy nói gì hết á.")
         return True
@@ -1092,13 +1327,13 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
 
     if lowered == "lust reset":
         await affection.reset_arousal(message.author.id)
-        await message.channel.send("Uhe~ đã reset hưng phấn của Sensei rồi đó nha~")
+        await message.channel.send("Hừ~ đã reset hưng phấn của Sensei rồi đó nha~")
         return True
 
     if lowered == "speedrun":
         result = await affection.toggle_speedrun(message.author.id)
         if result["state"]:
-            lines = ["Uhe~ Speedrun mode đã BẬT rồi đó nha~"]
+            lines = ["Hừ~ Speedrun mode đã BẬT rồi đó nha~"]
             if result.get("bond_raised"):
                 lines.append(
                     f"Bond của Sensei đã được nâng lên mốc {int(config.SPEEDRUN_BOND_START)} "
@@ -1121,7 +1356,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             )
         else:
             lines = [
-                "Uhe~ Speedrun mode đã TẮT rồi đó nha~",
+                "Hừ~ Speedrun mode đã TẮT rồi đó nha~",
                 "Bond và Lust Sensei đã có vẫn giữ nguyên, không bị giảm đâu — chỉ là hết tăng nhanh thôi.",
             ]
         await message.channel.send("\n".join(lines))
@@ -1142,7 +1377,11 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         from affection import mood as mood_mod
         if mood_mod.is_sleeping():
             lines.append("😴 Đang ngủ")
-        if is_dm:
+        show_arousal = (
+            await db.get_setting(message.author.id, config.NSFW_MASTER_SETTING_KEY) != "0"
+            and await db.get_setting(message.author.id, config.SHOW_AROUSAL_SETTING_KEY) != "0"
+        )
+        if is_dm and show_arousal:
             arousal = await affection.get_arousal(message.author.id)
             lines.append(f"💗 **Độ nứng** — {make_bar(arousal, 100.0, 10)} {arousal:.0f}/100")
         await message.channel.send("\n".join(lines))
@@ -1171,7 +1410,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
 
     if lowered == "promises":
         if message.guild is not None:
-            await message.channel.send("Uhe~ chuyện lời hứa chỉ xem trong DM thôi nha Sensei.")
+            await message.channel.send("Hừ~ chuyện lời hứa chỉ xem trong DM thôi nha Sensei.")
             return True
         await message.channel.send(embed=await _promises_embed(message.author.id))
         return True
@@ -1203,6 +1442,11 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         lust_level = await affection.get_lust_level(message.author.id)
         lust_name = affection.get_lust_label(lust_level)
         exp = await affection.get_experience(message.author.id)
+        display = await _settings_state(message.author.id)
+        show_nsfw = display["nsfw_master"]
+        show_lust_level = show_nsfw and display["show_lust_level"]
+        show_lust_bar = show_nsfw and display["lust_bar"]
+        show_arousal = show_nsfw and display["show_arousal"]
         bond_bar = make_bar(bond, 100.0, 10)
         arousal_bar = make_bar(arousal, 100.0, 10)
         vec = d.get("vec") or {}
@@ -1240,22 +1484,25 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         if rel_axes:
             parts.append("↔️ **Quan hệ:** " + ", ".join(
                 f"{_REL_AXIS_VI.get(a, a)} {_REL_WORD_VI.get(w, w)}" for a, w in rel_axes))
-        parts.append(f"🔥 **Lust nền** — lv{lust_level}/5 · {lust_name}")
+        if show_lust_level:
+            parts.append(f"🔥 **Lust nền** — lv{lust_level}/5 · {lust_name}")
         if is_dm:
-            _lewd = await affection.get_lewd(message.author.id)
-            _max_lv = int(config.LUST_MAX_LEVEL)
-            if lust_level >= _max_lv:
-                _need = float(config.lust_level_need(_max_lv))
-                _shown = _need
-                _cap = " (MAX)"
-            else:
-                _need = float(config.lust_level_need(lust_level + 1))
-                _shown = min(_lewd["points"], _need)
-                _cap = f" → lv{lust_level + 1}"
-            parts.append(
-                f"💦 **Độ dâm** — {make_bar(_shown, _need, 10)} {_shown:.0f}/{_need:.0f}{_cap}"
-            )
-            parts.append(f"💗 **Độ nứng** — {arousal_bar} {arousal:.0f}%")
+            if show_lust_bar:
+                _lewd = await affection.get_lewd(message.author.id)
+                _max_lv = int(config.LUST_MAX_LEVEL)
+                if lust_level >= _max_lv:
+                    _need = float(config.lust_level_need(_max_lv))
+                    _shown = _need
+                    _cap = " (MAX)"
+                else:
+                    _need = float(config.lust_level_need(lust_level + 1))
+                    _shown = min(_lewd["points"], _need)
+                    _cap = f" → lv{lust_level + 1}"
+                parts.append(
+                    f"💦 **Độ dâm** — {make_bar(_shown, _need, 10)} {_shown:.0f}/{_need:.0f}{_cap}"
+                )
+            if show_arousal:
+                parts.append(f"💗 **Độ nứng** — {arousal_bar} {arousal:.0f}%")
         from affection import experience as experience_mgr, special
         if exp > 0:
             exp_label, exp_desc = experience_mgr.get_experience_label(exp)

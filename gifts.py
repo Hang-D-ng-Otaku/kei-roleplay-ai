@@ -1,4 +1,4 @@
-"""Qua tang cho Hoshino: catalog + dieu kien + cooldown + UI."""
+"""Qua tang cho Kei: catalog + dieu kien + cooldown + UI."""
 import contextvars
 import time
 from dataclasses import dataclass, field
@@ -30,14 +30,14 @@ class Gift:
 
 
 CATALOG = {g.key: g for g in (
-    Gift("tra", "Trà / cà phê", "Giúp Hoshino tỉnh táo", 0, False, 1, {"warmth": 5, "fatigue": -5}),
+    Gift("tra", "Trà / cà phê", "Giúp Kei tỉnh táo", 0, False, 1, {"warmth": 5, "fatigue": -5}),
     Gift("banh", "Bánh ngọt", "Món ăn vặt yêu thích", 0, False, 1, {"joy": 8}),
-    Gift("goi", "Gối ôm / chăn ấm", "Hợp với người hay ngủ", 0, False, 2, {"warmth": 8, "joy": 5}),
+    Gift("goi", "Tai nghe / phụ kiện gaming", "Hợp với người mê game", 0, False, 2, {"warmth": 8, "joy": 5}),
     Gift("hoa", "Hoa", "Một bất ngờ nhỏ", 10, False, 2, {"warmth": 8, "surprise": 3}),
     Gift("gau", "Gấu bông", "Dễ thương, ôm được", 20, False, 3, {"joy": 10, "excitement": 5}),
     Gift("manga", "Manga / game nhỏ", "Giết thời gian cùng nhau", 20, False, 2, {"joy": 10, "excitement": 4}),
     Gift("com", "Bữa ăn tự nấu", "Chăm sóc thật lòng", 25, False, 3, {"warmth": 10, "joy": 6}),
-    Gift("nono", "Trả nợ giúp Abydos", "Món quà thực tế nhất", 40, False, 5, {"joy": 12, "warmth": 10}, {"trust": 3}),
+    Gift("nono", "Tài trợ CLB game", "Món quà thực tế nhất", 40, False, 5, {"joy": 12, "warmth": 10}, {"trust": 3}),
     Gift("hen", "Vé đi chơi", "Một buổi hẹn trọn vẹn", 50, False, 4, {"joy": 12, "excitement": 8}, {"openness": 2}),
     Gift("khan", "Khăn len tự đan", "Đồ handmade mất thời gian", 60, False, 4, {"warmth": 12}, {"trust": 3}),
     Gift("nhan", "Nhẫn", "Món quà rất nghiêm túc", 70, False, 5, {"warmth": 12, "excitement": 8}, {"openness": 3}),
@@ -142,7 +142,7 @@ async def _log(user_id, key, custom_text, bond_delta):
         if gift_key == "nhan" or "nhẫn" in lowered:
             await record_ring_given(user_id, label)
         if gift_key == "hen":
-            await record_first_date(user_id, "Sensei mời Hoshino đi chơi")
+            await record_first_date(user_id, "Sensei mời Kei đi chơi")
     except Exception:
         logger.exception("[gifts] gift milestone failed user=%s", user_id)
 
@@ -231,7 +231,7 @@ async def give(message, gift, interaction=None):
     from affection import bond as bond_mod
     error = check(gift, bond_mod.peek(user_id), nsfw)
     if error:
-        await _notice(message, interaction, f"Uhe~... {error}")
+        await _notice(message, interaction, f"Hừ~... {error}")
         return
     if gift.lust and await _has(user_id, f"lust:{gift.key}"):
         await _notice(message, interaction, "Món này em nhận rồi... đừng tặng lại nữa nha Sensei.")
@@ -244,7 +244,7 @@ async def give(message, gift, interaction=None):
     await _log(user_id, f"lust:{gift.key}" if gift.lust else gift.key, None, gift.bond)
     text = (
         f"Sensei vừa tặng bạn {gift.name} ({gift.desc}). "
-        "Hãy phản ứng tự nhiên trong vai Hoshino. "
+        "Hãy phản ứng tự nhiên trong vai Kei. "
         "Hiệu ứng đã áp dụng sẵn, KHÔNG xuất tag <bond>/<mood>/<rel>/<lust>."
     )
     await _enqueue(message, text, nsfw, forced={
@@ -270,7 +270,7 @@ async def give_custom(message, text, interaction=None):
     await _log(user_id, "custom", text, 0.0)
     prompt = (
         f'Sensei tặng bạn một món quà tự chọn: "{text}". '
-        "Hãy đánh giá món quà và phản ứng trong vai Hoshino. "
+        "Hãy đánh giá món quà và phản ứng trong vai Kei. "
         "Bắt buộc kết thúc bằng <bond>N</bond> (N trong khoảng -3..+2) và <mood>...</mood>. "
         "Nếu ngữ cảnh NSFW/DM phù hợp, có thể dùng thêm tag lust/arousal."
     )
@@ -284,7 +284,7 @@ class GiftSelect(discord.ui.Select):
             discord.SelectOption(label=option_label(g, bond), value=g.key, description=option_desc(g, bond))
             for g in CATALOG.values()
         ]
-        super().__init__(placeholder="Chọn quà cho Hoshino...", options=options[:25])
+        super().__init__(placeholder="Chọn quà cho Kei...", options=options[:25])
 
     async def callback(self, interaction):
         if interaction.user.id != self.owner.author.id:
@@ -293,7 +293,7 @@ class GiftSelect(discord.ui.Select):
         gift = CATALOG[self.values[0]]
         embed = discord.Embed(
             title="Đã tặng quà",
-            description=f"**{self.owner.author.display_name}** đã tặng Hoshino **{gift.name}** — {gift.desc}",
+            description=f"**{self.owner.author.display_name}** đã tặng Kei **{gift.name}** — {gift.desc}",
         )
         await interaction.response.edit_message(embed=embed, view=None)
         await give(self.owner, gift, interaction)
@@ -313,7 +313,7 @@ class CustomGiftModal(discord.ui.Modal, title="Quà tự chọn"):
         text = sanitize_custom(str(self.content))
         embed = discord.Embed(
             title="Đã tặng quà",
-            description=f"**{self.owner.author.display_name}** đã tặng Hoshino: \"{text}\"",
+            description=f"**{self.owner.author.display_name}** đã tặng Kei: \"{text}\"",
         )
         await interaction.response.defer()
         try:
@@ -350,7 +350,7 @@ async def handle(message, arg):
     from affection import bond as bond_mod
     view = GiftView(message, bond_mod.peek(message.author.id), _is_nsfw(message))
     embed = discord.Embed(
-        title="Tặng quà cho Hoshino",
+        title="Tặng quà cho Kei",
         description="Chọn một món bên dưới, hoặc bấm **Quà tự chọn** để nhập món bạn muốn.",
     )
     await message.channel.send(embed=embed, view=view)

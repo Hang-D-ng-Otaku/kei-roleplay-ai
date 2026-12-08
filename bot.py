@@ -36,7 +36,7 @@ def _parent_name() -> str:
 
 def _watch_supervisor() -> None:
     """Worker tự thoát nếu supervisor (process MCSS đang giữ) biến mất."""
-    if os.environ.get("HOSHINO_WORKER") != "1":
+    if os.environ.get("KEI_WORKER") != "1":
         return
     import time
 
@@ -60,7 +60,7 @@ def _watch_supervisor() -> None:
 
 
 async def main():
-    logger.info("=== Khởi động Hoshino Bot === LOG_LEVEL=%s LOG_DIR=%s", config.LOG_LEVEL, os.path.abspath(config.LOG_DIR))
+    logger.info("=== Khởi động Kei Bot === LOG_LEVEL=%s LOG_DIR=%s", config.LOG_LEVEL, os.path.abspath(config.LOG_DIR))
     loop = asyncio.get_running_loop()
 
     # Ctrl+C/SIGTERM hoặc HTTP control -> đặt event để kịp gửi thông báo trước khi đóng bot.
@@ -127,7 +127,7 @@ async def main():
 
     if shutdown_state["restart"]:
         logger.info("Đang khởi động lại bot...")
-        if os.environ.get("HOSHINO_WORKER") == "1":
+        if os.environ.get("KEI_WORKER") == "1":
             # Supervisor giữ PID mà MCSS theo dõi; exit 75 để nó spawn worker mới.
             logger.info("Worker dưới supervisor — thoát mã 75 để supervisor spawn lại.")
             os._exit(75)
@@ -166,4 +166,4 @@ if __name__ == "__main__":
             logger.exception("Bot crash ngoài ý muốn, thoát chương trình.")
             raise
         finally:
-            logger.info("=== Hoshino Bot đã dừng ===")
+            logger.info("=== Kei Bot đã dừng ===")

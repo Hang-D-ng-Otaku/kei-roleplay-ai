@@ -1,4 +1,4 @@
-"""Outfit presets + panel cho Hoshino."""
+"""Outfit presets + panel cho Kei."""
 
 import json, re, time, unicodedata, uuid
 from pathlib import Path
@@ -6,7 +6,7 @@ import discord
 from client import db
 
 SETTING_KEY = "outfit:state"
-DEFAULT_KEY = "abydos"
+DEFAULT_KEY = "uniform"
 MAX_CUSTOM, MAX_NAME, MAX_DESC, MAX_SELECT = 10, 30, 800, 25
 MAX_SCENE = 300
 SCENE_TTL_SECONDS = 6 * 3600
@@ -275,7 +275,7 @@ def _public_desc(desc, lust):
 
 def _panel_embed(state, lust=0):
     c = resolve_state(state)
-    e = discord.Embed(title="🎀 Tủ đồ của Hoshino", description=f"**Đang mặc:** {c['label']}\n{_public_desc(c['desc'], lust)}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn.", color=0xE88BB5)
+    e = discord.Embed(title="🎀 Tủ đồ của Kei", description=f"**Đang mặc:** {c['label']}\n{_public_desc(c['desc'], lust)}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn.", color=0xE88BB5)
     e.set_footer(text=f"Preset tự chọn: {len(state.get('custom', []))}/{MAX_CUSTOM}")
     return e
 
@@ -297,7 +297,7 @@ class OutfitSelect(discord.ui.Select):
         v = self.values[0]
         err = (await set_preset(self.uid, v[2:]))[0] if v.startswith("p:") else await set_custom(self.uid, v[2:])
         if err: await it.response.send_message(err, ephemeral=True); return
-        await self.view._refresh(it)
+        await self.view._refresh_view(it)
 
 class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", placeholder="VD: Đồ đi học", max_length=MAX_NAME)
@@ -339,7 +339,7 @@ class OutfitView(discord.ui.View):
         super().__init__(timeout=180); self.uid = uid; self.message = None; self.add_item(OutfitSelect(uid, state))
         for label, emoji, style, cb in (("Thêm","➕",discord.ButtonStyle.success,self._add),("Sửa","✏️",discord.ButtonStyle.primary,self._edit),("Xoá","🗑️",discord.ButtonStyle.danger,self._delete),("Reset","↩️",discord.ButtonStyle.secondary,self._reset),("Đóng","✖️",discord.ButtonStyle.secondary,self._close)):
             b = discord.ui.Button(label=label, emoji=emoji, style=style); b.callback = cb; self.add_item(b)
-    async def _refresh(self, it):
+    async def _refresh_view(self, it):
         s = await get_state(self.uid); v = OutfitView(self.uid, s); v.message = it.message
         await it.response.edit_message(embed=_panel_embed(s, await db.get_lust_level(self.uid)), view=v)
     async def _add(self, it):
@@ -358,7 +358,7 @@ class OutfitView(discord.ui.View):
         await it.response.send_message(f"Xoá preset **{c['label']}**?", view=ConfirmDeleteView(self, c["id"]), ephemeral=True)
     async def _reset(self, it):
         if not await _owner_ok(it, self.uid): return
-        await reset(self.uid); await self._refresh(it)
+        await reset(self.uid); await self._refresh_view(it)
     async def _close(self, it):
         if await _owner_ok(it, self.uid): await it.response.edit_message(view=None)
 
@@ -369,7 +369,7 @@ async def send_panel(message):
 async def handle(message, arg):
     arg = (arg or "").strip(); low = arg.lower(); uid = message.author.id
     if not arg or low in ("menu","list","panel"): await send_panel(message); return
-    if low == "reset": await reset(uid); await message.channel.send("Đã quay lại đồng phục Abydos mặc định."); return
+    if low == "reset": await reset(uid); await message.channel.send("Đã quay lại đồng phục Millennium mặc định."); return
     if low.startswith("set "): await message.channel.send(await quick_set(uid, arg[4:])); return
     key = find_preset(arg)
     if key:

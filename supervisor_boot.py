@@ -19,7 +19,7 @@ def run_supervisor() -> None:
     import time
 
     env = os.environ.copy()
-    env["HOSHINO_WORKER"] = "1"
+    env["KEI_WORKER"] = "1"
     bot_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bot.py")
     argv = [sys.executable, bot_path, *sys.argv[1:]]
     child = {"proc": None}
@@ -64,9 +64,9 @@ def run_supervisor() -> None:
 
 def maybe_run_supervisor() -> None:
     """Chỉ chạy ở process gốc do MCSS spawn, trước khi import logger."""
-    if os.environ.get("HOSHINO_WORKER") == "1":
+    if os.environ.get("KEI_WORKER") == "1":
         return
-    if os.environ.get("HOSHINO_SUPERVISE") == "1" or (
+    if os.environ.get("KEI_SUPERVISE") == "1" or (
         os.name == "nt" and parent_name() == "mcss.exe"
     ):
         run_supervisor()

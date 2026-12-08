@@ -146,7 +146,7 @@ async def _run_request(channel, request, state):
                         request_author, request_author.id, channel.id,
                     )
                 if (request.get("model_info") or {}).get("profile_id"):
-                    reply = "...endpoint model đang lỗi, Sensei kiểm tra lại profile trong `!hoshino config` nha."
+                    reply = "...endpoint model đang lỗi, Sensei kiểm tra lại profile trong `!kei config` nha."
                 else:
                     reply = f"...lỗi rồi, chắc server sập. ({summarize_error(e)})"
                 used_messages = None
@@ -255,14 +255,14 @@ async def on_ready():
 async def on_message(message: discord.Message):
     if message.author.id == bot.user.id:
         return
-    if message.author.bot and "@hoshino" not in message.content.lower() and "!hoshino" not in message.content.lower() and not bot.user in message.mentions:
+    if message.author.bot and "@kei" not in message.content.lower() and "!kei" not in message.content.lower() and not bot.user in message.mentions:
         return
 
     content = message.clean_content.strip()
     is_mention = bot.user in message.mentions
     is_prefix = content.startswith(config.BOT_PREFIX)
     is_dm = message.guild is None
-    is_hoshino_in_content = False #"hoshino" in content.lower()
+    is_kei_in_content = False #"kei" in content.lower()
 
     if is_prefix:
         cmd_text = content[len(config.BOT_PREFIX):].strip()
@@ -274,7 +274,7 @@ async def on_message(message: discord.Message):
         user_text = content  # giữ nguyên, không lọc mention
     elif is_dm:
         user_text = content
-    elif is_hoshino_in_content:
+    elif is_kei_in_content:
         user_text = content
     else:
         if not await db.is_auto_channel(message.channel.id):

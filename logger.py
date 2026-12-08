@@ -6,7 +6,7 @@ import config
 
 os.makedirs(config.LOG_DIR, exist_ok=True)
 
-logger = logging.getLogger("hoshino")
+logger = logging.getLogger("kei")
 logger.setLevel(config.LOG_LEVEL)
 
 _log_formatter = logging.Formatter(
@@ -14,7 +14,7 @@ _log_formatter = logging.Formatter(
 )
 
 _file_handler = RotatingFileHandler(
-    os.path.join(config.LOG_DIR, "hoshino_bot.log"),
+    os.path.join(config.LOG_DIR, "kei_bot.log"),
     maxBytes=5 * 1024 * 1024,
     backupCount=5,
     encoding="utf-8",

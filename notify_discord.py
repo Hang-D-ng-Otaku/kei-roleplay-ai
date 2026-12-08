@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 
 LIMIT = 2000
-USERNAME = "Hoshino Update"
+USERNAME = "Kei Update"
 ENV_NAME = "DISCORD_WEBHOOK_URL"
 ENV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 
@@ -62,7 +62,7 @@ def post(url, content, retries=3):
     for _ in range(retries):
         req = urllib.request.Request(url, data=body, method="POST", headers={
             "Content-Type": "application/json",
-            "User-Agent": "HoshinoUpdate",   # Discord/Cloudflare chan User-Agent mac dinh cua urllib
+            "User-Agent": "KeiUpdate",   # Discord/Cloudflare chan User-Agent mac dinh cua urllib
         })
         try:
             with urllib.request.urlopen(req, timeout=15):

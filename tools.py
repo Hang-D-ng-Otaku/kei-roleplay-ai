@@ -92,13 +92,13 @@ OUTFIT_TOOL_SCHEMA = {
     "type": "function",
     "function": {
         "name": "set_outfit",
-        "description": "Đổi trang phục Hoshino. 'outfit' là enum các bộ có sẵn (preset + bộ tự chọn của user, cập nhật realtime). Muốn tạo/sửa bộ tự chọn: bỏ trống 'outfit', dùng 'name' + 'description'; nếu 'name' đã có sẽ SỬA bộ đó thay vì tạo trùng.",
+        "description": "Đổi trang phục Kei. 'outfit' là enum các bộ có sẵn (preset + bộ tự chọn của user, cập nhật realtime). Muốn tạo/sửa bộ tự chọn: bỏ trống 'outfit', dùng 'name' + 'description'; nếu 'name' đã có sẽ SỬA bộ đó thay vì tạo trùng.",
         "parameters": {
             "type": "object",
             "properties": {
                 "outfit": {
                     "type": "string",
-                    "enum": ["abydos", "swimsuit", "armed", "first_year", "sleep", "tracksuit"],
+                    "enum": ["uniform", "unarmed", "prototype", "amas"],
                     "description": "Bộ có sẵn để mặc (xem enum).",
                 },
                 "name": {
@@ -153,7 +153,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "update_memory",
-            "description": "Cập nhật bộ nhớ về Sensei. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Hoshino nickname: <tên>', xóm tên cũ ở remove trong cùng lượt.",
+            "description": "Cập nhật bộ nhớ về Sensei. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Kei nickname: <tên>', xóm tên cũ ở remove trong cùng lượt.",
             "parameters": {
                 "type": "object",
                 "properties": {

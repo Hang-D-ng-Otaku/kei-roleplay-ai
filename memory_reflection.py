@@ -41,7 +41,7 @@ def _render_transcript_for_reflection(messages: list) -> str:
             content = (content or "").strip()
 
         if content:
-            lines.append(content if role == "user" else f"Hoshino: {content}")
+            lines.append(content if role == "user" else f"Kei: {content}")
 
     return "\n".join(lines).strip()
 

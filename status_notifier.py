@@ -37,18 +37,18 @@ async def _send(content: str) -> bool:
 
 
 async def notify_online() -> bool:
-    return await _send("🟢 Hoshino đã bật.")
+    return await _send("🟢 Kei đã bật.")
 
 
 async def notify_offline() -> bool:
     global _offline_sent
     if _offline_sent:
         return True
-    ok = await _send("🔴 Hoshino đã tắt.")
+    ok = await _send("🔴 Kei đã tắt.")
     if ok:
         _offline_sent = True
     return ok
 
 
 async def notify_restart() -> bool:
-    return await _send("🔄 Hoshino đang khởi động lại...")
+    return await _send("🔄 Kei đang khởi động lại...")

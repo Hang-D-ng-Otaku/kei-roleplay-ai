@@ -53,6 +53,7 @@ _last_temp: float | None = None
 _last_tick: float = time.monotonic()
 _last_message_time: float = 0.0     # monotonic timestamp of the last user interaction
 _is_sleeping: bool = False
+_sleep_forced: bool = False
 _wake_time: float = -9999.0         # monotonic timestamp of last wake-up
 _msg_times: deque = deque()         # epoch seconds of recent user messages (fatigue / activity)
 
@@ -87,6 +88,11 @@ def _relax(x: float, target: float, halflife: float, dt: float) -> float:
 
 def _local_dt(now: float) -> datetime:
     return datetime.fromtimestamp(now, _TZ) if _TZ else datetime.fromtimestamp(now)
+
+
+def _is_night(now: float) -> bool:
+    h = _local_dt(now).hour
+    return h >= C.SLEEP_NIGHT_START_HOUR or h < C.SLEEP_NIGHT_END_HOUR
 
 
 def _special_leak(uid: int | None) -> float:
@@ -504,7 +510,7 @@ def _blend(vec: dict, dom: list[str]) -> str:
     parts = [f"mostly {dom[0]} ({_word(vec[dom[0]])})"]
     if len(dom) > 1:
         parts.append(f"with some {dom[1]} ({_word(vec[dom[1]])})")
-    if "fatigue" not in dom and vec["fatigue"] >= 0.30:
+    if "fatigue" not in dom and vec["fatigue"] >= 0.35:
         parts.append(f"also tired (fatigue {_word(vec['fatigue'])})")
     return ", ".join(parts)
 
@@ -516,7 +522,7 @@ def describe(viewer: int | None = None, is_dm: bool = False, now: float | None =
     dom = _collapse_get(int(viewer) if viewer is not None else 0, vec)
     lbl = _label_for(vec, dom)
     shown = list(dom)
-    if vec["fatigue"] >= 0.30 and "fatigue" not in shown:
+    if vec["fatigue"] >= 0.35 and "fatigue" not in shown:
         shown.append("fatigue")
     why: list[str] = []
     for e in shown:
@@ -547,21 +553,23 @@ def is_sleeping() -> bool:
 
 def request_sleep() -> bool:
     """Model asked her to sleep: backdate the idle clock so tick_loop keeps the state."""
-    global _last_message_time, _is_sleeping
+    global _last_message_time, _is_sleeping, _sleep_forced
     if _is_sleeping:
         return False
     _is_sleeping = True
+    _sleep_forced = True
     _last_message_time = time.monotonic() - C.SLEEP_AFTER
     return True
 
 
 def _touch(count_activity: bool):
-    global _last_message_time, _is_sleeping, _wake_time
+    global _last_message_time, _is_sleeping, _wake_time, _sleep_forced
     now = time.monotonic()
     if _is_sleeping:
         _wake_time = now
     _last_message_time = now
     _is_sleeping = False
+    _sleep_forced = False
     if count_activity:
         t = time.time()
         _msg_times.append(t)
@@ -627,7 +635,7 @@ def _fatigue_target(now: float, sleeping: bool) -> float:
     while _msg_times and now - _msg_times[0] > C.FATIGUE_ACTIVITY_WINDOW:
         _msg_times.popleft()
     act = min(C.FATIGUE_ACTIVITY_MAX, C.FATIGUE_ACTIVITY_MAX * len(_msg_times) / C.FATIGUE_ACTIVITY_FULL)
-    return min(0.55, C.EMO_BASELINE["fatigue"] + night + act)
+    return min(0.40, C.EMO_BASELINE["fatigue"] + night + act)
 
 
 def _read_temp() -> float | None:
@@ -696,7 +704,7 @@ def _note_night(now: float):
     key = (dt - timedelta(hours=7)).date().isoformat()
     if key != _night_cause_day:
         _night_cause_day = key
-        _add_cause(None, "fatigue", 0.15, "đã khuya lắm rồi", system=True, now=now)
+        _add_cause(None, "fatigue", 0.10, "đã khuya lắm rồi", system=True, now=now)
 
 
 # Tick
@@ -786,7 +794,10 @@ async def tick_loop():
             now_m = time.monotonic()
             dt = min(600.0, max(0.1, now_m - _last_tick))
             _last_tick = now_m
-            _is_sleeping = (now_m - _last_message_time) >= C.SLEEP_AFTER
+            idle_sleep = (now_m - _last_message_time) >= C.AUTO_SLEEP_IDLE_SECONDS
+            if C.AUTO_SLEEP_ONLY_AT_NIGHT and not _is_night(time.time()):
+                idle_sleep = False
+            _is_sleeping = _sleep_forced or idle_sleep
             if _tick_counter % C.TEMP_READ_EVERY_N == 0:
                 _last_temp = await asyncio.get_running_loop().run_in_executor(None, _read_temp)
             now = time.time()

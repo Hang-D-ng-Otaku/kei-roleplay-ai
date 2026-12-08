@@ -295,7 +295,7 @@ async def _save_profile(
     profiles = await _read_profiles(user_id)
     old_profile = next((p for p in profiles if p.get("id") == profile_id), None)
     if profile_id and old_profile is None:
-        raise ProfileStoreError("Profile đã chọn không còn tồn tại, hãy mở lại !hoshino config.")
+        raise ProfileStoreError("Profile đã chọn không còn tồn tại, hãy mở lại !kei config.")
     if any(
         p.get("id") != profile_id and p.get("name", "").casefold() == name.casefold()
         for p in profiles

@@ -25,6 +25,7 @@ venv.bak/
 message_map.json
 webhook_store.json
 mcss_server_config.json
+kei-session.json
 /tests/
 
 # Models, Checkpoints & Large Data
@@ -75,3 +76,9 @@ logs/
 /_tmp_*
 /*.bak
 /.t*.py
+
+# Script dong bo sang repo Kei (local only)
+/sync_to_kei.py
+
+# Thu muc tam (asset Kei, download...)
+_tmp/

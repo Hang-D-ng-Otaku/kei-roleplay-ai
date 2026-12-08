@@ -32,11 +32,11 @@ def _units(value, unit):
     return round(float(value) / unit, 2) if unit else float(value)
 
 
-def build(stats):
+def build(stats, include_nsfw: bool = True):
     if not stats:
         return ""
     parts = []
-    if stats.get("lust"):
+    if include_nsfw and stats.get("lust"):
         parts.append(f"🔥 Lust {_fmt(int(stats['lust']))}")
     bond = stats.get("bond")
     if bond is not None and abs(float(bond)) >= _TINY:
@@ -57,7 +57,7 @@ def build(stats):
         if abs(units) >= _TINY_UNIT:
             parts.append(f"{REL_EMOJI.get(key, '•')} {key.capitalize()} {_fmt(units)}")
     arousal = stats.get("arousal")
-    if arousal is not None and abs(float(arousal)) >= _TINY:
+    if include_nsfw and arousal is not None and abs(float(arousal)) >= _TINY:
         parts.append(f"🥵 Arousal {_fmt(round(float(arousal), 2))}")
     if shocked:
         parts.append(f"😱 Shocked: {shocked}")

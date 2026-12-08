@@ -11,14 +11,14 @@ import stats_footer
 from attachments import process_attachments
 from client import bot, db
 from personalization import project_personalization_guide
-from prompts import get_hoshino_system_prompt
+from prompts import get_kei_system_prompt
 from affection import affection
 from logger import logger
 
 
 def _consecutive_bot_streak(collected, current_author) -> int:
     """Đếm số lượt liên tiếp (tính cả tin hiện tại) không có người thật nào xen vào -
-    tức toàn bộ là tin từ bot (kể cả chính Hoshino) nói qua nói lại với nhau.
+    tức toàn bộ là tin từ bot (kể cả chính Kei) nói qua nói lại với nhau.
     Đếm ở tầng code cho chắc, vì model nhỏ tự đếm trong history rất hay sai."""
     streak = 1 if current_author.bot else 0
     for m in reversed(collected):
@@ -31,7 +31,7 @@ def _consecutive_bot_streak(collected, current_author) -> int:
 
 _HIDDEN_COMMANDS = {"help", "model", "reasoning"}
 _HIDDEN_RESPONSE_PREFIXES = (
-    "**Lệnh của Hoshino Bot**",
+    "**Lệnh của Kei Bot**",
     "🧠 Reasoning gần nhất",
     "Chưa có reasoning nào được lưu ở kênh này",
     "📋 Model đang dùng:",
@@ -250,7 +250,7 @@ async def build_messages_from_channel(
             "[Đang ngủ] Trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>` ở cuối."
         )
 
-    system_content = get_hoshino_system_prompt(nsfw=enable_nsfw)
+    system_content = get_kei_system_prompt(nsfw=enable_nsfw)
     msgs = [{"role": "system", "content": system_content}]
 
     for m in collected:
