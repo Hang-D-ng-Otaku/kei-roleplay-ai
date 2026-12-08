@@ -591,6 +591,10 @@ async def call_model(
             if not tool_call_chunks:
                 # Không có tool call -> đây là câu trả lời cuối cùng của vòng lặp.
                 _stats = {}
+                if affection_context:
+                    _auto_bond_gain = float(affection_context.get("bond_gain") or 0.0)
+                    if _auto_bond_gain > 0:
+                        _stats["bond"] = _auto_bond_gain
                 final_reply = affection.parse_and_apply_mood_tag(
                     clean_content,
                     user_id=author.id,
