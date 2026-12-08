@@ -29,6 +29,54 @@ def _consecutive_bot_streak(collected, current_author) -> int:
     return streak
 
 
+_REPEAT_MOTIFS = (
+    ("khựng lại", ("khựng lại",)),
+    ("giật mình", ("giật nảy", "giật mình")),
+    ("run/rùng mình", ("run lên", "run rẩy", "rùng mình")),
+    ("đỏ mặt", ("đỏ bừng", "nóng bừng", "đỏ mặt")),
+    ("hơi thở dồn dập", ("hơi thở dồn dập", "hơi thở nóng hổi", "thở dốc")),
+    ("mắt tsurime", ("tsurime",)),
+    ("bấu/siết áo", ("bấu chặt", "siết chặt vạt", "bấu lấy")),
+    ("cắn môi", ("cắn chặt môi", "cắn nhẹ môi", "cắn môi")),
+    ("lắp bắp/lí nhí", ("lắp bắp", "lí nhí")),
+)
+
+
+def _repeat_guard_block(collected) -> str:
+    bot_user_id = getattr(getattr(bot, "user", None), "id", None)
+    if bot_user_id is None:
+        return ""
+    recent = [m.clean_content for m in collected if m.author.id == bot_user_id][-3:]
+    if not recent:
+        return ""
+    joined = "\n".join(recent).lower()
+    used = [label for label, keys in _REPEAT_MOTIFS if any(k in joined for k in keys)]
+    templates = []
+    if "hả...?!" in joined or "hả... ?" in joined:
+        templates.append('"Hả...?! Thầy... thầy..."')
+    if "đồ ngốc" in joined or "đồ biến thái" in joined:
+        templates.append('"Đồ ngốc/đồ biến thái"')
+    if "nếu... nếu" in joined:
+        templates.append('"Nếu... nếu..."')
+    if "đừng có... đừng có" in joined:
+        templates.append('"Đừng có... đừng có..."')
+    if not used and not templates:
+        return ""
+    parts = []
+    if used:
+        parts.append("đã dùng mô-típ: " + ", ".join(used))
+    if templates:
+        parts.append("đã dùng khung thoại: " + ", ".join(templates))
+    return (
+        "[CHỐNG LẶP LƯỢT NÀY - BẮT BUỘC]\n"
+        "- Tin Kei gần nhất " + "; ".join(parts) + ".\n"
+        "- Lượt này CẤM dùng lại các cụm/mô-típ đó, kể cả biến thể gần giống.\n"
+        "- CẤM mở đầu bằng hành động giật mình/khựng lại/run/đỏ mặt; CẤM khung \"Hả...?! Thầy... thầy...\" + \"Đồ ngốc/đồ biến thái\" + \"Nếu... nếu...\" + \"Đừng có... đừng có...\".\n"
+        "- Đổi kiểu mở: nói thẳng trước, suy nghĩ nội tâm, im lặng/khoảng lặng, hoặc một hành động cụ thể khác.\n"
+        "- Phải thêm ít nhất 1 chi tiết mới theo đúng câu Sensei vừa nói, không chỉ phản ứng cơ thể."
+    )
+
+
 _HIDDEN_COMMANDS = {"help", "model", "reasoning"}
 _HIDDEN_RESPONSE_PREFIXES = (
     "**Lệnh của Kei Bot**",
@@ -245,6 +293,9 @@ async def build_messages_from_channel(
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
+    repeat_guard = _repeat_guard_block(collected)
+    if repeat_guard:
+        dynamic_parts.append(repeat_guard)
     if affection_context and affection_context.get("is_sleeping"):
         dynamic_parts.append(
             "[Đang ngủ] Trả lời lơ mơ/nói mớ, câu ngắn; khi tỉnh thì xuất `<wake/>` ở cuối."

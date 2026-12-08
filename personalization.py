@@ -7,6 +7,25 @@ _H_PREFERENCE_RE = re.compile(
 )
 _BASE_SECTIONS = ("Pacing", "Language", "Tone")
 
+# Cụm mô tả nhịp/cảm xúc của một scene đang diễn ra, không phải sở thích ổn định.
+# Nếu reflection nhét mấy cụm này vào Pacing/Language/Tone, bỏ qua bản cập nhật
+# để guide không bị nhiễm style của cảnh hiện tại.
+_TRANSIENT_SCENE_STYLE_RE = re.compile(
+    r"(đứt quãng|hơi thở (?:dồn dập|nóng hổi)|nóng hổi|thở dốc|phục tùng|áp đảo|"
+    r"tập trung (?:vào )?(?:cảm giác )?xúc giác|kháng cự bằng lời|run rẩy|đỏ bừng)",
+    re.IGNORECASE,
+)
+
+
+def _has_transient_scene_style(content: str) -> bool:
+    for line in (content or "").splitlines():
+        text = line.strip().strip("`")
+        if not re.match(r"^\*{0,2}(Pacing|Language|Tone)\*{0,2}(?:\s*[—:-]|\s+)", text, re.IGNORECASE):
+            continue
+        if _TRANSIENT_SCENE_STYLE_RE.search(text):
+            return True
+    return False
+
 
 def personalization_format_retry_prompt(allow_h_preference: bool = False) -> str:
     expected_sections = ("Pacing", "Language", "Tone", "H-Preference") if allow_h_preference else (
@@ -94,7 +113,10 @@ def validate_personalization_guide(content: str, allow_h_preference: bool = Fals
 
     if section_indexes != sorted(section_indexes):
         return None
-    return "\n".join(lines)
+    joined = "\n".join(lines)
+    if _has_transient_scene_style(joined):
+        return None
+    return joined
 
 
 _MOOD_OUTPUT_TAG_RE = re.compile(
