@@ -18,7 +18,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (provider; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (model; provider; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
 )
 
 _MOOD_VI = {
@@ -119,12 +119,14 @@ class ModelSelectView(discord.ui.View):
         owner_id: int,
         current_model_name: str | None,
         current_info: dict | None = None,
+        back_view: "ConfigView | None" = None,
     ):
         super().__init__(timeout=180)
         self.owner_id = int(owner_id)
         self.models = list(models.items())
         self.current_model_name = current_model_name
         self.current_info = dict(current_info or {})
+        self.back_view = back_view
         self.message = None
         current_index = next(
             (index for index, (name, _) in enumerate(self.models) if name == current_model_name),
@@ -194,6 +196,10 @@ class ModelSelectView(discord.ui.View):
             following = discord.ui.Button(label="Tiếp", style=discord.ButtonStyle.secondary)
             following.callback = self._next_page
             self.add_item(following)
+        if self.back_view is not None:
+            back = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary)
+            back.callback = self._back_to_config
+            self.add_item(back)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
@@ -213,6 +219,14 @@ class ModelSelectView(discord.ui.View):
 
     async def _next_page(self, interaction: discord.Interaction):
         await self._change_page(interaction, 1)
+
+    async def _back_to_config(self, interaction: discord.Interaction):
+        if self.back_view is None:
+            return
+        self.back_view.current_info = dict(self.current_info)
+        await interaction.response.edit_message(
+            content=None, embed=self.back_view.render_embed(), view=self.back_view
+        )
 
     async def _on_select(self, interaction: discord.Interaction):
         selection = interaction.data["values"][0]
@@ -239,6 +253,9 @@ class ModelSelectView(discord.ui.View):
 
         self.current_model_name = name
         self.current_info = dict(dict(self.models).get(name) or {})
+        self.current_info["name"] = name
+        if self.back_view is not None:
+            self.back_view.current_info = dict(self.current_info)
         self._build_items()
         await interaction.response.edit_message(content=self.render(changed=name), view=self)
 
@@ -572,7 +589,7 @@ class ConfigView(discord.ui.View):
     def render_embed(self) -> discord.Embed:
         embed = discord.Embed(
             title="⚙️ Bảng cấu hình của Sensei",
-            description="Cấu hình provider mở bảng riêng; phần NSFW cũng có bảng riêng.",
+            description="Đổi model, cấu hình provider; phần NSFW cũng có bảng riêng.",
             colour=discord.Colour.blurple(),
         )
         label = self.current_info.get("name") or self.current_info.get("id") or "mặc định"
@@ -629,6 +646,25 @@ class ConfigView(discord.ui.View):
             ),
             view=view,
         )
+
+    @discord.ui.button(label="🤖 Đổi model", style=discord.ButtonStyle.primary, row=0)
+    async def open_model(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            models = await model_settings.available_models(self.owner_id)
+            current_info = await model_settings.get_model_for_user(self.owner_id)
+        except endpoint_profiles.ProfileStoreError as exc:
+            await interaction.response.send_message(str(exc), ephemeral=True)
+            return
+        if not models:
+            await interaction.response.send_message(
+                "Chưa có model nào được cấu hình.", ephemeral=True
+            )
+            return
+        current_name = current_info.get("name") or model_settings.name_for(current_info.get("id"))
+        view = ModelSelectView(
+            models, self.owner_id, current_name, current_info, back_view=self
+        )
+        await interaction.response.edit_message(content=view.render(), embed=None, view=view)
 
     @discord.ui.button(label="🔞 Cấu hình NSFW", style=discord.ButtonStyle.danger, row=0)
     async def open_nsfw(self, interaction: discord.Interaction, button: discord.ui.Button):
