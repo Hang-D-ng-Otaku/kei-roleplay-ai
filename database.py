@@ -172,6 +172,15 @@ class Database:
                 )"""
             )
             await db.execute(
+                """CREATE TABLE IF NOT EXISTS channel_settings (
+                    channel_id INTEGER NOT NULL,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    updated_at TEXT,
+                    PRIMARY KEY (channel_id, key)
+                )"""
+            )
+            await db.execute(
                 """CREATE TABLE IF NOT EXISTS user_lust (
                     user_id INTEGER PRIMARY KEY,
                     lust_value REAL NOT NULL DEFAULT 0.0,
@@ -1344,6 +1353,38 @@ class Database:
         async with aiosqlite.connect(self.path) as db:
             await db.execute(
                 "DELETE FROM user_settings WHERE user_id = ? AND key = ?", (user_id, key)
+            )
+            await db.commit()
+
+    # Channel settings (scene, v.v.)
+    async def get_channel_setting(self, channel_id: int, key: str) -> str | None:
+        """Get a single channel setting value, or None if not set."""
+        async with aiosqlite.connect(self.path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT value FROM channel_settings WHERE channel_id = ? AND key = ?",
+                (channel_id, key),
+            ) as cur:
+                row = await cur.fetchone()
+        return row["value"] if row else None
+
+    async def set_channel_setting(self, channel_id: int, key: str, value: str):
+        """Set a single channel setting value."""
+        now = datetime.now(timezone.utc).isoformat()
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                """INSERT INTO channel_settings (channel_id, key, value, updated_at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(channel_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at""",
+                (channel_id, key, value, now),
+            )
+            await db.commit()
+
+    async def delete_channel_setting(self, channel_id: int, key: str):
+        """Delete one channel setting."""
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "DELETE FROM channel_settings WHERE channel_id = ? AND key = ?",
+                (channel_id, key),
             )
             await db.commit()
 

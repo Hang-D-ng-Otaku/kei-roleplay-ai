@@ -16,7 +16,7 @@ import intimacy
 import memories
 import outfits
 from logger import logger
-from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema
+from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema, refresh_scene_schema
 from affection import affection
 import endpoint_profiles
 
@@ -461,6 +461,7 @@ async def call_model(
             )
             if use_tools:
                 await refresh_outfit_schema(author.id)
+                await refresh_scene_schema(channel.id)
                 create_kwargs.update(tools=TOOLS_SCHEMA, tool_choice="auto", reasoning_effort="minimal")
 
             try:

@@ -9,6 +9,7 @@ import config
 import intimacy
 import memories
 import outfits
+import scenes
 import stats_footer
 from attachments import process_attachments
 from client import bot, db
@@ -80,7 +81,7 @@ def _repeat_guard_block(collected) -> str:
     )
 
 
-_HIDDEN_COMMANDS = {"help", "model", "reasoning"}
+_HIDDEN_COMMANDS = {"help", "model", "reasoning", "scene"}
 _HIDDEN_RESPONSE_PREFIXES = (
     "**Lệnh của Kei Bot**",
     "🧠 Reasoning gần nhất",
@@ -294,6 +295,7 @@ async def build_messages_from_channel(
         allow_h_preference=enable_nsfw,
     )
     scene_outfit_block = outfits.scene_prompt_block(channel.id)
+    scene_block = await scenes.prompt_block(channel.id)
 
     # Dynamic context được đặt SAU history, sát tin nhắn mới nhất, để system
     # prompt + history giữ nguyên làm prefix cho prompt caching.
@@ -353,6 +355,8 @@ async def build_messages_from_channel(
             pass
     bot_streak = _consecutive_bot_streak(collected, current_author)
     dynamic_parts.append(build_context_info(channel, current_author, bot_streak))
+    if scene_block:
+        dynamic_parts.append(scene_block)
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")

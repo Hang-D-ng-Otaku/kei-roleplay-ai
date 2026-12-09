@@ -1,0 +1,50 @@
+{
+  "classroom": {
+    "name": "Lớp học buổi chiều",
+    "desc": "Lớp học Millennium buổi chiều muộn. Nắng xiên qua hàng cửa sổ lớn, phủ vàng lên bảng đen và dãy bàn gỗ xếp thẳng. Trong phòng có mùi phấn nhẹ, tiếng quạt trần kêu khe khẽ, vài tờ giấy bài tập còn nằm rải rác. Cửa sổ mở hé, gió đưa tiếng bước chân và tiếng cười xa xa từ hành lang. Không gian yên, hơi ngái mùi buổi tan học."
+  },
+  "clubroom": {
+    "name": "Phòng CLB",
+    "desc": "Phòng CLB Game Development của Millennium. Bàn dài đầy màn hình, dây cáp, lon nước và vỏ bánh ngọt; ánh sáng xanh tím từ màn hình hắt lên tường. Kệ để đầy figure, tài liệu và linh kiện. Ngoài cửa sổ là buổi tối nhẹ, trong phòng chỉ nghe tiếng quạt tản nhiệt và tiếng gõ phím lách tách."
+  },
+  "rooftop": {
+    "name": "Sân thượng hoàng hôn",
+    "desc": "Sân thượng trường Millennium lúc hoàng hôn. Gió mạnh vừa đủ, bầu trời chuyển cam hồng sang tím; lan can kim loại và bồn nước cũ kỹ in bóng dài. Tiếng chuông tan học đã tắt, chỉ còn tiếng gió và tiếng côn trùng. Vài chiếc ghế nhựa, một khu vườn nhỏ với cây khô và chậu hoa. Không gian rộng, thoáng, hơi cô đơn."
+  },
+  "courtyard": {
+    "name": "Sân trường giờ tan học",
+    "desc": "Sân trường Millennium giờ tan học. Học sinh tụm năm tụm ba, tiếng cười nói và tiếng bước chân rộn rã; nắng cuối ngày đổ bóng dài trên nền gạch. Cây lớn tỏa bóng mát, ghế đá còn ấm, vài chiếc xe đạp dựng gần cổng. Không khí nhộn nhịp nhưng dần lắng khi người tản đi."
+  },
+  "cafe": {
+    "name": "Quán cà phê nhỏ",
+    "desc": "Quán cà phê nhỏ nằm trong con hẻm gần trường. Đèn vàng ấm, nhạc jazz nhỏ, mùi cà phê và bánh ngọt quyện vào nhau. Bàn gỗ sát cửa sổ nhìn ra con phố mưa lất phất; vài khách ngồi lặng lẽ, barista lau ly sau quầy. Không gian ấm, chậm, dễ chịu."
+  },
+  "library": {
+    "name": "Thư viện buổi tối",
+    "desc": "Thư viện Millennium buổi tối. Đèn bàn vàng nhạt trên từng dãy bàn, kệ sách cao xếp đầy sách và tài liệu; mùi giấy cũ và gỗ. Chỉ có tiếng lật trang, tiếng bút chì và tiếng điều hòa rì rầm. Cửa sổ lớn nhìn ra bầu trời đêm, ánh đèn thành phố mờ xa. Không gian tĩnh, trang nghiêm, dễ tập trung."
+  },
+  "park": {
+    "name": "Công viên đêm",
+    "desc": "Công viên thành phố về đêm. Đèn đường vàng cam rải dọc lối đi, cây cối thành khối tối; tiếng côn trùng và tiếng nước từ đài phun. Ghế đá ẩm sương, vài người đi bộ xa xa, gió mang mùi cỏ và đất ẩm. Không gian yên tĩnh, có chút lạnh."
+  },
+  "street": {
+    "name": "Phố đêm sau mưa",
+    "desc": "Con phố đêm sau cơn mưa. Mặt đường ướt phản chiếu đèn neon và đèn đường, quán ăn nhỏ vẫn mở, hơi nước bốc lên từ nồi nước dùng. Xe cộ thưa dần, tiếng bước chân và tiếng nước nhỏ giọt từ mái hiên. Không khí lạnh, ẩm, mang mùi nhựa đường và đồ ăn đêm."
+  },
+  "festival": {
+    "name": "Lễ hội mùa hè",
+    "desc": "Lễ hội mùa hè trong khu phố. Đèn lồng đỏ vàng giăng khắp lối, quầy hàng bán đồ ăn, trò chơi và đồ lưu niệm; tiếng trống, tiếng nhạc và tiếng cười náo nhiệt. Không khí nóng, ngọt mùi bông gòn và đồ nướng. Đám đông chen chúc, thỉnh thoảng có pháo hoa nhỏ bắn lên."
+  },
+  "bedroom": {
+    "name": "Phòng ngủ riêng",
+    "desc": "Phòng ngủ riêng, đèn ngủ vàng mờ, rèm kéo gần kín. Giường phủ chăn mềm, vài gối tựa, sách và điện thoại trên tủ đầu giường. Ngoài cửa sổ là màn đêm yên; trong phòng chỉ có tiếng quạt nhỏ và hơi thở. Không gian riêng tư, ấm, tĩnh."
+  },
+  "beach": {
+    "name": "Bãi biển hoàng hôn",
+    "desc": "Bãi biển lúc hoàng hôn. Cát còn ấm, sóng vỗ đều, gió mặn thổi vào tóc và quần áo. Bầu trời cam hồng phản chiếu xuống mặt nước; xa xa có vài chiếc thuyền và ánh đèn bờ biển. Không gian rộng, thoáng, lãng mạn và hơi cô đơn."
+  },
+  "train": {
+    "name": "Tàu điện buổi tối",
+    "desc": "Toa tàu điện buổi tối. Đèn trần trắng lạnh, ghế ngồi dài, cửa kính phản chiếu ánh đèn thành phố trôi qua. Tiếng tàu chạy đều, tiếng thông báo ga và tiếng lật trang báo. Hành khách thưa, vài người ngủ gật. Không gian chật, tạm bợ, di động."
+  }
+}

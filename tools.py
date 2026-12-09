@@ -5,6 +5,7 @@ import aiohttp
 
 import config
 import outfits
+import scenes
 from client import db
 from logger import logger
 from wiki_tool import WIKI_TOOL_SCHEMA, tool_read_wiki
@@ -119,6 +120,59 @@ async def refresh_outfit_schema(uid):
     """Cập nhật enum 'outfit' theo preset + bộ tự chọn hiện có của user."""
     OUTFIT_TOOL_SCHEMA["function"]["parameters"]["properties"]["outfit"]["enum"] = await outfits.available_outfits(uid)
 
+
+SCENE_TOOL_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "scene_set",
+        "description": (
+            "Đổi scene hiện tại của kênh. mode='preset' để chọn preset/custom (xem enum 'preset'); "
+            "mode='temp' để đặt cảnh tạm với 'description' là TOÀN BỘ mô tả scene hiện tại "
+            "(địa điểm, thời gian, không khí, ánh sáng, âm thanh, người/NPC, đồ vật, trạng thái). "
+            "Chỉ gọi khi scene thay đổi thật; không xuất tag scene trong câu trả lời."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string",
+                    "enum": ["preset", "temp"],
+                    "description": "preset = dùng preset/custom có sẵn; temp = cảnh tạm tự mô tả.",
+                },
+                "preset": {
+                    "type": "string",
+                    "enum": list(scenes.PRESETS.keys()),
+                    "description": "Preset scene khi mode='preset'. Enum cập nhật realtime theo kênh.",
+                },
+                "description": {
+                    "type": "string",
+                    "description": "Mô tả TOÀN BỘ scene khi mode='temp', không chỉ phần vừa đổi.",
+                },
+            },
+            "required": ["mode"],
+        },
+    },
+}
+
+SCENE_RESET_TOOL_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "scene_reset",
+        "description": "Xoá scene hiện tại của kênh, quay về trạng thái chưa đặt scene.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    },
+}
+
+
+async def refresh_scene_schema(channel_id):
+    """Cập nhật enum 'preset' theo preset + custom scene hiện có của kênh."""
+    try:
+        values = await scenes.available_scene_values(channel_id)
+    except Exception:
+        values = list(scenes.PRESETS.keys())
+    SCENE_TOOL_SCHEMA["function"]["parameters"]["properties"]["preset"]["enum"] = values or list(scenes.PRESETS.keys())
+
+
 TOOLS_SCHEMA = [
     {
         "type": "function",
@@ -224,6 +278,8 @@ TOOLS_SCHEMA = [
         },
     },
     OUTFIT_TOOL_SCHEMA,
+    SCENE_TOOL_SCHEMA,
+    SCENE_RESET_TOOL_SCHEMA,
     WIKI_TOOL_SCHEMA,
     {
         "type": "function",
@@ -298,6 +354,14 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         return "Đã tăng giới hạn output cho lượt kế tiếp."
     if name == "set_outfit":
         return await outfits.tool_set_outfit(author_id, args)
+    if name == "scene_set":
+        if channel_id is None:
+            return "[Không xác định được kênh để đổi scene]"
+        return await scenes.tool_set_scene(channel_id, args)
+    if name == "scene_reset":
+        if channel_id is None:
+            return "[Không xác định được kênh để xoá scene]"
+        return await scenes.tool_reset_scene(channel_id)
     if name == "read_wiki":
         return await tool_read_wiki(args.get("file", ""))
     if name == "set_action_style":

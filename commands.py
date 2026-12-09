@@ -8,6 +8,7 @@ import gifts
 import intimacy
 import memories
 import outfits
+import scenes
 import identity as identity_mod
 import endpoint_profiles
 import model_settings
@@ -98,6 +99,7 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Kei (dropdown, `gift <món>` hoặc quà tự chọn)
 `{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn (mô tả cả bộ, không chỉ phụ kiện)
+`{config.BOT_PREFIX} scene` - Mở bảng scene của kênh (preset, preset riêng, cảnh tạm)
 `{config.BOT_PREFIX} help` - Xem lại danh sách lệnh này
 
 """
@@ -1197,6 +1199,10 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
     if lowered == "outfit" or lowered.startswith("outfit "):
         arg = user_text.strip()[6:].strip()
         await outfits.handle(message, arg)
+        return True
+
+    if lowered == "scene":
+        await scenes.send_panel(message)
         return True
 
     if lowered == "help":
