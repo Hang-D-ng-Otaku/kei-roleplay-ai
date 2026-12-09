@@ -6,6 +6,7 @@ import aiohttp
 import config
 import outfits
 import scenes
+import sensei_status
 from client import db
 from logger import logger
 from wiki_tool import WIKI_TOOL_SCHEMA, tool_read_wiki
@@ -207,7 +208,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "update_memory",
-            "description": "Cập nhật bộ nhớ về Sensei. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Kei nickname: <tên>', xóm tên cũ ở remove trong cùng lượt.",
+            "description": "Cập nhật bộ nhớ về Sensei. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Kei nickname: <tên>', xóm tên cũ ở remove trong cùng lượt. Khi user nói rõ mình là Sensei hoặc KHÔNG phải Sensei: thêm add='Sensei confirmed: true' hoặc 'Sensei confirmed: false' và luôn thêm 'Sensei confirmed:' vào remove để thay marker cũ.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -349,7 +350,9 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         logger.info(
             "Đã cập nhật memory (diff) cho author_id=%s: add=%s remove=%s", author_id, add, remove
         )
-        return f"Đã cập nhật ghi nhớ.\n\nGhi nhớ hiện tại:\n{new_memory or '(trống)'}"
+        # Marker Sensei confirmed là nội bộ, không trả về cho model đọc.
+        display_memory = sensei_status.strip(new_memory)
+        return f"Đã cập nhật ghi nhớ.\n\nGhi nhớ hiện tại:\n{display_memory or '(trống)'}"
     if name == "increase_output_tokens":
         return "Đã tăng giới hạn output cho lượt kế tiếp."
     if name == "set_outfit":
