@@ -18,7 +18,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (model; provider; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (model; provider; outfit; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
 )
 
 _MOOD_VI = {
@@ -589,7 +589,7 @@ class ConfigView(discord.ui.View):
     def render_embed(self) -> discord.Embed:
         embed = discord.Embed(
             title="⚙️ Bảng cấu hình của Sensei",
-            description="Đổi model, cấu hình provider; phần NSFW cũng có bảng riêng.",
+            description="Đổi model, trang phục, cấu hình provider; phần NSFW cũng có bảng riêng.",
             colour=discord.Colour.blurple(),
         )
         label = self.current_info.get("name") or self.current_info.get("id") or "mặc định"
@@ -670,6 +670,10 @@ class ConfigView(discord.ui.View):
     async def open_nsfw(self, interaction: discord.Interaction, button: discord.ui.Button):
         view = NsfwConfigView(self.owner_id, self.profiles, self.current_info, self.settings)
         await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="👗 Tủ đồ", style=discord.ButtonStyle.primary, row=1)
+    async def open_outfit(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await outfits.open_panel(interaction, self.owner_id, back_view=self)
 
     @discord.ui.button(label="✍️ Hành động: BẬT", style=discord.ButtonStyle.success, row=1)
     async def toggle_action(self, interaction: discord.Interaction, button: discord.ui.Button):

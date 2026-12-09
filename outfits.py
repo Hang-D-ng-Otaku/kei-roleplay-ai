@@ -279,8 +279,8 @@ def _panel_embed(state, lust=0):
     e.set_footer(text=f"Preset tự chọn: {len(state.get('custom', []))}/{MAX_CUSTOM}")
     return e
 
-async def _refresh_panel(it, panel, uid):
-    s = await get_state(uid); v = OutfitView(uid, s); v.message = panel
+async def _refresh_panel(it, panel, uid, back_view=None):
+    s = await get_state(uid); v = OutfitView(uid, s, back_view=back_view); v.message = panel
     await panel.edit(embed=_panel_embed(s, await db.get_lust_level(uid)), view=v)
 
 class OutfitSelect(discord.ui.Select):
@@ -307,7 +307,7 @@ class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
         if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
         await it.response.defer(); err, _ = await add_custom(self.panel.uid, str(self.name), str(self.desc))
         if err: await it.followup.send(err, ephemeral=True); return
-        await _refresh_panel(it, self.panel.message, self.panel.uid)
+        await _refresh_panel(it, self.panel.message, self.panel.uid, self.panel.back_view)
 
 class EditOutfitModal(discord.ui.Modal, title="Sửa preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", max_length=MAX_NAME)
@@ -318,7 +318,7 @@ class EditOutfitModal(discord.ui.Modal, title="Sửa preset trang phục"):
         if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
         await it.response.defer(); err = await edit_custom(self.panel.uid, self.cid, str(self.name), str(self.desc))
         if err: await it.followup.send(err, ephemeral=True); return
-        await _refresh_panel(it, self.panel.message, self.panel.uid)
+        await _refresh_panel(it, self.panel.message, self.panel.uid, self.panel.back_view)
 
 class ConfirmDeleteView(discord.ui.View):
     def __init__(self, panel, cid): super().__init__(timeout=60); self.panel, self.cid = panel, cid
@@ -328,20 +328,32 @@ class ConfirmDeleteView(discord.ui.View):
         await it.response.defer(); err = await delete_custom(self.panel.uid, self.cid)
         if err: await it.followup.send(err, ephemeral=True); return
         await it.edit_original_response(content="Đã xoá preset.", embed=None, view=None)
-        await _refresh_panel(it, self.panel.message, self.panel.uid)
+        await _refresh_panel(it, self.panel.message, self.panel.uid, self.panel.back_view)
     @discord.ui.button(label="Thôi", style=discord.ButtonStyle.secondary)
     async def no(self, it, button):
         if not await _owner_ok(it, self.panel.uid): return
         await it.response.edit_message(content="Đã huỷ.", embed=None, view=None)
 
 class OutfitView(discord.ui.View):
-    def __init__(self, uid, state):
-        super().__init__(timeout=180); self.uid = uid; self.message = None; self.add_item(OutfitSelect(uid, state))
+    def __init__(self, uid, state, back_view=None):
+        super().__init__(timeout=300 if back_view else 180)
+        self.uid = uid
+        self.message = None
+        self.back_view = back_view
+        self.add_item(OutfitSelect(uid, state))
         for label, emoji, style, cb in (("Thêm","➕",discord.ButtonStyle.success,self._add),("Sửa","✏️",discord.ButtonStyle.primary,self._edit),("Xoá","🗑️",discord.ButtonStyle.danger,self._delete),("Reset","↩️",discord.ButtonStyle.secondary,self._reset),("Đóng","✖️",discord.ButtonStyle.secondary,self._close)):
             b = discord.ui.Button(label=label, emoji=emoji, style=style); b.callback = cb; self.add_item(b)
+        if back_view is not None:
+            b = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary, row=2)
+            b.callback = self._back_to_config
+            self.add_item(b)
     async def _refresh_view(self, it):
-        s = await get_state(self.uid); v = OutfitView(self.uid, s); v.message = it.message
+        s = await get_state(self.uid); v = OutfitView(self.uid, s, back_view=self.back_view); v.message = it.message
         await it.response.edit_message(embed=_panel_embed(s, await db.get_lust_level(self.uid)), view=v)
+    async def _back_to_config(self, it):
+        if self.back_view is None: return
+        if not await _owner_ok(it, self.uid): return
+        await it.response.edit_message(content=None, embed=self.back_view.render_embed(), view=self.back_view)
     async def _add(self, it):
         if await _owner_ok(it, self.uid): await it.response.send_modal(AddOutfitModal(self))
     async def _edit(self, it):
@@ -365,6 +377,13 @@ class OutfitView(discord.ui.View):
 async def send_panel(message):
     s = await get_state(message.author.id); v = OutfitView(message.author.id, s)
     v.message = await message.channel.send(embed=_panel_embed(s, await db.get_lust_level(message.author.id)), view=v)
+
+async def open_panel(interaction, uid, back_view=None):
+    s = await get_state(uid)
+    v = OutfitView(uid, s, back_view=back_view)
+    v.message = interaction.message
+    await interaction.response.edit_message(embed=_panel_embed(s, await db.get_lust_level(uid)), view=v)
+    return v
 
 async def handle(message, arg):
     arg = (arg or "").strip(); low = arg.lower(); uid = message.author.id
