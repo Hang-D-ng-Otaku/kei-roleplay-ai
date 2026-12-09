@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 import json
+import re
+import unicodedata
 
 import discord
 
@@ -109,6 +111,57 @@ def _is_hidden_command_response(content: str) -> bool:
     return any(text.startswith(prefix) for prefix in _HIDDEN_RESPONSE_PREFIXES)
 
 
+def _action_direction_block(current_user_text: str, bot_name: str) -> str:
+    text = (current_user_text or "").strip()
+    if not text:
+        return ""
+    verb_re = re.compile(
+        r"(?<!\w)(tát|đánh|đập|đấm|đá|hôn|ôm|kéo|đẩy|cắn|nắm|bóp|vuốt|cởi|lột|xé|liếm|cạp|siết|ghì|bế|bồng|vật|hất|ném|chạm|sờ|móc|thúc|ấn|dí|kẹp|cào|véo|xoa|vỗ|cầm|xốc|nâng|dở|lật|quay|giữ|tóm|ép|áp|sát|chặn|túm|tụt|xo)(?!\w)",
+        re.IGNORECASE,
+    )
+    verb_match = verb_re.search(text)
+    if not verb_match:
+        return ""
+    def norm(value: str) -> str:
+        value = value.lower().replace("đ", "d")
+        return "".join(ch for ch in unicodedata.normalize("NFD", value) if unicodedata.category(ch) != "Mn")
+    n = norm(text)
+    def pos(alias: str) -> int:
+        m = re.search(r"(?<!\w)" + re.escape(norm(alias)) + r"(?!\w)", n)
+        return m.start() if m else -1
+    user_aliases = ("thay", "sensei", "ong chu")
+    bot_aliases = (norm(bot_name), "em")
+    user_pos = min((p for p in (pos(a) for a in user_aliases) if p >= 0), default=-1)
+    bot_pos = min((p for p in (pos(a) for a in bot_aliases) if p >= 0), default=-1)
+    bi_pos = pos("bi")
+    if bi_pos >= 0 and bi_pos < max(user_pos, bot_pos):
+        if bot_pos > bi_pos and (user_pos < 0 or bot_pos < user_pos):
+            actor = "bot"
+        elif user_pos > bi_pos and (bot_pos < 0 or user_pos < bot_pos):
+            actor = "user"
+        else:
+            actor = "bot"
+    elif bot_pos >= 0 and user_pos >= 0:
+        actor = "bot" if bot_pos < user_pos else "user"
+    elif user_pos >= 0:
+        actor = "bot"
+    elif bot_pos >= 0:
+        actor = "user"
+    else:
+        return ""
+    verb = verb_match.group(0)
+    if actor == "bot":
+        return (
+            f"[Hiểu hành động] Câu này phải hiểu là: {bot_name} {verb} Sensei (Sensei là người bị {verb}); "
+            f"KHÔNG phải {bot_name} bị {verb}. Không mở đầu bằng '{bot_name} bị {verb}' hay 'em bị {verb}'; "
+            f"mở đầu bằng '{bot_name} {verb} Sensei' hoặc 'Em {verb} thầy'."
+        )
+    return (
+        f"[Hiểu hành động] Câu này phải hiểu là: Sensei {verb} {bot_name} ({bot_name} là người bị {verb}); "
+        f"KHÔNG phải Sensei bị {verb}. Không mở đầu bằng 'Sensei bị {verb}'; mở đầu bằng 'Sensei {verb} {bot_name}'."
+    )
+
+
 def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0) -> str:
     now_str = datetime.now(config.GMT7).strftime("%H:%M ngày %d/%m/%Y")
 
@@ -127,7 +180,7 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
         + (
             ""
             if getattr(current_author, "bot", False)
-            else f'- Cách gọi: "{current_author.display_name}", "Sensei", "thầy" đều chỉ người này; "em" là Kei.\n'
+            else f'- Cách gọi: dùng tên {current_author.display_name}; nếu là Sensei thì Sensei/thầy cũng chỉ họ; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
         )
         + (f"- Người gửi là bot: true\n- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n" if current_author.bot else "")
     )
@@ -298,6 +351,12 @@ async def build_messages_from_channel(
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
+    student_markers = ("học sinh", "hoc sinh", "sinh viên", "sinh vien", "đàn em", "dan em")
+    student_text = ((user_memory or "") + " " + (user_identity or "")).lower()
+    if not any(marker in student_text for marker in student_markers):
+        action_note = _action_direction_block(current_user_text, "Kei")
+        if action_note:
+            dynamic_parts.append(action_note)
     if not user_identity and not user_memory and not getattr(current_author, "bot", False):
         dynamic_parts.append(
             "[Xưng hô] Chưa có căn cứ giới tính của người đang nhắn: mặc định gọi \"Sensei\" và xưng \"em\"; "
