@@ -1,851 +1,26 @@
+import asyncio
+import json
 import re
+import time
 import unicodedata
+import urllib.request
 from difflib import SequenceMatcher
+from pathlib import Path
+
+try:
+    from logger import logger
+except Exception:
+    import logging
+    logger = logging.getLogger("schale")
 
 
-BA_STUDENT_NAMES = {
-    'airi',
-    'airi band',
-    'akane',
-    'akane bunny',
-    'akane bunnygirl',
-    'akane school',
-    'akane uniform',
-    'akari',
-    'akari new year',
-    'akari newyear',
-    'ako',
-    'ako dress',
-    'anna',
-    'aoba',
-    'aris',
-    'aris armed',
-    'aris battle',
-    'aris maid',
-    'aru',
-    'aru dress',
-    'aru new year',
-    'aru newyear',
-    'asuna',
-    'asuna bunny',
-    'asuna bunnygirl',
-    'asuna school',
-    'asuna uniform',
-    'atsuko',
-    'atsuko swimsuit',
-    'ayane',
-    'ayane swimsuit',
-    'azusa',
-    'azusa racing',
-    'azusa swimsuit',
-    'ch0055',
-    'ch0056',
-    'ch0057',
-    'ch0058',
-    'ch0059',
-    'ch0060',
-    'ch0061',
-    'ch0062',
-    'ch0063',
-    'ch0064',
-    'ch0065',
-    'ch0066',
-    'ch0067',
-    'ch0068',
-    'ch0069',
-    'ch0070',
-    'ch0071',
-    'ch0072',
-    'ch0073',
-    'ch0075',
-    'ch0076',
-    'ch0077',
-    'ch0079',
-    'ch0080',
-    'ch0081',
-    'ch0082',
-    'ch0083',
-    'ch0084',
-    'ch0085',
-    'ch0086',
-    'ch0087',
-    'ch0088',
-    'ch0089',
-    'ch0090',
-    'ch0091',
-    'ch0092',
-    'ch0095',
-    'ch0098',
-    'ch0099',
-    'ch0100',
-    'ch0101',
-    'ch0103',
-    'ch0104',
-    'ch0105',
-    'ch0106',
-    'ch0107',
-    'ch0109',
-    'ch0110',
-    'ch0111',
-    'ch0113',
-    'ch0114',
-    'ch0115',
-    'ch0116',
-    'ch0119',
-    'ch0120',
-    'ch0122',
-    'ch0123',
-    'ch0124',
-    'ch0126',
-    'ch0133',
-    'ch0134',
-    'ch0135',
-    'ch0136',
-    'ch0137',
-    'ch0138',
-    'ch0139',
-    'ch0140',
-    'ch0141',
-    'ch0142',
-    'ch0143',
-    'ch0144',
-    'ch0145',
-    'ch0152',
-    'ch0155',
-    'ch0156',
-    'ch0158',
-    'ch0159',
-    'ch0160',
-    'ch0161',
-    'ch0163',
-    'ch0164',
-    'ch0165',
-    'ch0166',
-    'ch0167',
-    'ch0169',
-    'ch0170',
-    'ch0172',
-    'ch0173',
-    'ch0174',
-    'ch0175',
-    'ch0176',
-    'ch0177',
-    'ch0178',
-    'ch0179',
-    'ch0180',
-    'ch0181',
-    'ch0182',
-    'ch0183',
-    'ch0184',
-    'ch0185',
-    'ch0186',
-    'ch0187',
-    'ch0188',
-    'ch0189',
-    'ch0190',
-    'ch0191',
-    'ch0192',
-    'ch0193',
-    'ch0194',
-    'ch0195',
-    'ch0196',
-    'ch0197',
-    'ch0198',
-    'ch0200',
-    'ch0201',
-    'ch0202',
-    'ch0203',
-    'ch0204',
-    'ch0205',
-    'ch0209',
-    'ch0210',
-    'ch0211',
-    'ch0214',
-    'ch0215',
-    'ch0216',
-    'ch0217',
-    'ch0218',
-    'ch0219',
-    'ch0220',
-    'ch0221',
-    'ch0222',
-    'ch0224',
-    'ch0225',
-    'ch0228',
-    'ch0229',
-    'ch0230',
-    'ch0231',
-    'ch0232',
-    'ch0233',
-    'ch0235',
-    'ch0238',
-    'ch0239',
-    'ch0240',
-    'ch0242',
-    'ch0243',
-    'ch0245',
-    'ch0246',
-    'ch0247',
-    'ch0250',
-    'ch0251',
-    'ch0252',
-    'ch0255',
-    'ch0257',
-    'ch0258 01',
-    'ch0258 02',
-    'ch0259',
-    'ch0260',
-    'ch0261',
-    'ch0262',
-    'ch0263',
-    'ch0264',
-    'ch0266',
-    'ch0267',
-    'ch0268',
-    'ch0269',
-    'ch0270',
-    'ch0271',
-    'ch0273',
-    'ch0274',
-    'ch0275',
-    'ch0280',
-    'ch0281',
-    'ch0282',
-    'ch0284',
-    'ch0285',
-    'ch0286',
-    'ch0287',
-    'ch0288',
-    'ch0291',
-    'ch0292',
-    'ch0293',
-    'ch0294',
-    'ch0295',
-    'ch0296',
-    'ch0297',
-    'ch0300',
-    'ch0301',
-    'ch0302',
-    'ch0303',
-    'ch0304',
-    'ch0305',
-    'ch0306',
-    'ch0307',
-    'ch0309',
-    'ch0310',
-    'ch0317',
-    'ch0318',
-    'ch0319',
-    'ch0320',
-    'ch0321',
-    'ch0322',
-    'ch0325',
-    'ch0326',
-    'ch0328',
-    'ch0331',
-    'ch0332',
-    'ch0333',
-    'ch0334',
-    'ch0335',
-    'ch0336',
-    'ch0337',
-    'ch0339',
-    'ch0340',
-    'ch0344',
-    'ch0345',
-    'ch0346',
-    'ch0347',
-    'ch0348',
-    'ch0355 01',
-    'ch0355 02',
-    'ch0356',
-    'ch0368',
-    'ch0369',
-    'ch0379',
-    'ch0380',
-    'ch9996',
-    'ch9997',
-    'ch9998',
-    'ch9999',
-    'cherino',
-    'cherino hot spring',
-    'cherino onsen',
-    'chiaki',
-    'chiaki swimsuit',
-    'chihiro',
-    'chinatsu',
-    'chinatsu hot spring',
-    'chinatsu onsen',
-    'chise',
-    'chise swimsuit',
-    'eimi',
-    'eimi armed',
-    'eimi battle',
-    'eimi swimsuit',
-    'eri',
-    'erika',
-    'erina',
-    'fubuki',
-    'fubuki swimsuit',
-    'fuuka',
-    'fuuka new year',
-    'fuuka newyear',
-    'fuyu',
-    'hanae',
-    'hanae christmas',
-    'hanako',
-    'hanako swimsuit',
-    'hare',
-    'hare camp',
-    'haruka',
-    'haruka dress',
-    'haruka new year',
-    'haruka newyear',
-    'haruna',
-    'haruna new year',
-    'haruna newyear',
-    'haruna track',
-    'hasumi',
-    'hasumi swimsuit',
-    'hasumi track',
-    'hatsune miku',
-    'hibiki',
-    'hibiki cheer squad',
-    'hibiki cheerleader',
-    'hifumi',
-    'hifumi racing',
-    'hifumi swimsuit',
-    'hihumi',
-    'hikari',
-    'himari',
-    'himari armed',
-    'himari battle',
-    'hina',
-    'hina dress',
-    'hina swimsuit',
-    'hinata',
-    'hinata swimsuit',
-    'hiyori',
-    'hiyori swimsuit',
-    'hoshino',
-    'hoshino armed',
-    'hoshino battle dealer',
-    'hoshino battle tank',
-    'hoshino swimsuit',
-    'ibuki',
-    'ibuki swimsuit',
-    'ichika',
-    'ichika swimsuit',
-    'iori',
-    'iori swimsuit',
-    'iroha',
-    'iroha swimsuit',
-    'izumi',
-    'izumi new year',
-    'izumi newyear',
-    'izumi swimsuit',
-    'izuna',
-    'izuna swimsuit',
-    'junko',
-    'junko new year',
-    'junko newyear',
-    'juri',
-    'juri part timer',
-    'juri parttime',
-    'kaede',
-    'kaho',
-    'kanna',
-    'kanna swimsuit',
-    'kanoe',
-    'karin',
-    'karin bunny',
-    'karin bunnygirl',
-    'karin school',
-    'karin uniform',
-    'kasumi',
-    'kasumi swimsuit',
-    'kayoko',
-    'kayoko dress',
-    'kayoko new year',
-    'kayoko newyear',
-    'kazusa',
-    'kazusa band',
-    'kei',
-    'kikyou',
-    'kikyou swimsuit',
-    'kirara',
-    'kirino',
-    'kirino swimsuit',
-    'kisaki',
-    'kisaki swimsuit',
-    'koharu',
-    'koharu swimsuit',
-    'kokona',
-    'kokoro',
-    'konoka',
-    'kotama',
-    'kotama camp',
-    'kotone',
-    'kotori',
-    'kotori cheer squad',
-    'kotori cheerleader',
-    'koyuki',
-    'koyuki pajama',
-    'koyuki pajamas',
-    'kuroko',
-    'kurumi',
-    'maki',
-    'maki camp',
-    'makoto',
-    'makoto swimsuit',
-    'manami',
-    'mari',
-    'mari idol',
-    'mari pop idol',
-    'mari track',
-    'marina',
-    'marina qipao',
-    'mashiro',
-    'mashiro swimsuit',
-    'megu',
-    'meru',
-    'michiru',
-    'michiru dress',
-    'midori',
-    'midori maid',
-    'mika',
-    'mika swimsuit',
-    'mimori',
-    'mimori swimsuit',
-    'mina',
-    'mine',
-    'mine idol',
-    'mine pop idol',
-    'minori',
-    'misaka mikoto',
-    'misaki',
-    'misaki swimsuit',
-    'miyako',
-    'miyako swimsuit',
-    'miyo',
-    'miyu',
-    'miyu swimsuit',
-    'moe',
-    'moe swimsuit',
-    'momiji',
-    'momoi',
-    'momoi maid',
-    'mutsuki',
-    'mutsuki dress',
-    'mutsuki new year',
-    'mutsuki newyear',
-    'nagisa',
-    'nagisa swimsuit',
-    'nagusa',
-    'nagusa swimsuit',
-    'natsu',
-    'natsu band',
-    'neru',
-    'neru bunny',
-    'neru bunnygirl',
-    'neru school',
-    'neru uniform',
-    'niko',
-    'niya',
-    'noa',
-    'noa pajama',
-    'noa pajamas',
-    'nodoka',
-    'nodoka hot spring',
-    'nodoka onsen',
-    'nonomi',
-    'nonomi swimsuit',
-    'nozomi',
-    'otogi',
-    'pina',
-    'pina guide',
-    'rabu',
-    'rana',
-    'rei',
-    'reijo',
-    'reisa',
-    'reisa magical',
-    'rena',
-    'renge',
-    'renge swimsuit',
-    'rio',
-    'rio armed',
-    'rio battle',
-    'ritsu',
-    'rumi',
-    'saki',
-    'saki swimsuit',
-    'sakurako',
-    'sakurako idol',
-    'sakurako pop idol',
-    'saori',
-    'saori dress',
-    'saori swimsuit',
-    'saten ruiko',
-    'satsuki',
-    'satsuki swimsuit',
-    'saya',
-    'saya casual',
-    'seia',
-    'seia swimsuit',
-    'sena',
-    'sena casual',
-    'serika',
-    'serika new year',
-    'serika newyear',
-    'serika swimsuit',
-    'serina',
-    'serina christmas',
-    'shigure',
-    'shigure hot spring',
-    'shigure onsen',
-    'shimiko',
-    'shiroko',
-    'shiroko cycling',
-    'shiroko swimsuit',
-    'shiroko terror',
-    'shizuko',
-    'shizuko swimsuit',
-    'shokuhou misaki',
-    'shun',
-    'shun small',
-    'shun swimsuit',
-    'shunling swimsuit',
-    'subaru',
-    'sumire',
-    'sumire part timer',
-    'sumire parttime',
-    'suzumi',
-    'suzumi magical',
-    'takane',
-    'toki',
-    'toki armed',
-    'toki battle',
-    'toki bunny',
-    'toki bunnygirl',
-    'tomoe',
-    'tomoe qipao',
-    'tsubaki',
-    'tsubaki guide',
-    'tsukuyo',
-    'tsukuyo dress',
-    'tsumugi',
-    'tsurugi',
-    'tsurugi swimsuit',
-    'ui',
-    'ui swimsuit',
-    'umika',
-    'urara',
-    'utaha',
-    'utaha cheer squad',
-    'utaha cheerleader',
-    'wakamo',
-    'wakamo swimsuit',
-    'yakumo',
-    'yoshimi',
-    'yoshimi band',
-    'yukari',
-    'yukari swimsuit',
-    'yuuka',
-    'yuuka pajama',
-    'yuuka pajamas',
-    'yuuka track',
-    'yuzu',
-    'yuzu armed',
-    'yuzu battle',
-    'yuzu maid',
-    'zunko',
-}
+CACHE_TTL = 86400
+CACHE_PATH = Path("logs/schale_students_cache.json")
+_HEADERS = {"User-Agent": "Mozilla/5.0"}
 
-BA_STUDENT_NAMES_JP = {
-    'アイリ',
-    'アイリバンド',
-    'アオバ',
-    'アカネ',
-    'アカネバニーガール',
-    'アカネ制服',
-    'アカリ',
-    'アカリ正月',
-    'アコ',
-    'アコドレス',
-    'アスナ',
-    'アスナバニーガール',
-    'アスナ制服',
-    'アズサ',
-    'アズサレーシング',
-    'アズサ水着',
-    'アツコ',
-    'アツコ水着',
-    'アヤネ',
-    'アヤネ水着',
-    'アリス',
-    'アリスメイド',
-    'アリス臨戦',
-    'アル',
-    'アルドレス',
-    'アル正月',
-    'アンナ',
-    'イオリ',
-    'イオリ水着',
-    'イズナ',
-    'イズナ水着',
-    'イズミ',
-    'イズミ正月',
-    'イズミ水着',
-    'イチカ',
-    'イチカ水着',
-    'イブキ',
-    'イブキ水着',
-    'イロハ',
-    'イロハ水着',
-    'ウイ',
-    'ウイ水着',
-    'ウタハ',
-    'ウタハ応援団',
-    'ウミカ',
-    'ウララ',
-    'エイミ',
-    'エイミ水着',
-    'エイミ臨戦',
-    'エリ',
-    'エリカ',
-    'エリナ',
-    'オトギ',
-    'カエデ',
-    'カスミ',
-    'カスミ水着',
-    'カズサ',
-    'カズサバンド',
-    'カノエ',
-    'カホ',
-    'カヨコ',
-    'カヨコドレス',
-    'カヨコ正月',
-    'カリン',
-    'カリンバニーガール',
-    'カリン制服',
-    'カンナ',
-    'カンナ水着',
-    'キキョウ',
-    'キキョウ水着',
-    'キサキ',
-    'キサキ水着',
-    'キララ',
-    'キリノ',
-    'キリノ水着',
-    'クルミ',
-    'クロコ',
-    'ケイ',
-    'ココナ',
-    'ココロ',
-    'コタマ',
-    'コタマキャンプ',
-    'コトネ',
-    'コトリ',
-    'コトリ応援団',
-    'コノカ',
-    'コハル',
-    'コハル水着',
-    'コユキ',
-    'コユキパジャマ',
-    'サオリ',
-    'サオリドレス',
-    'サオリ水着',
-    'サキ',
-    'サキ水着',
-    'サクラコ',
-    'サクラコアイドル',
-    'サツキ',
-    'サツキ水着',
-    'サヤ',
-    'サヤ私服',
-    'シグレ',
-    'シグレ温泉',
-    'シズコ',
-    'シズコ水着',
-    'シミコ',
-    'シュン',
-    'シュン幼女',
-    'シュン水着',
-    'シロコ',
-    'シロコテラー',
-    'シロコライディング',
-    'シロコ水着',
-    'ジュリ',
-    'ジュリアルバイト',
-    'ジュンコ',
-    'ジュンコ正月',
-    'スズミ',
-    'スズミマジカル',
-    'スバル',
-    'スミレ',
-    'スミレアルバイト',
-    'セイア',
-    'セイア水着',
-    'セナ',
-    'セナ私服',
-    'セリカ',
-    'セリカ正月',
-    'セリカ水着',
-    'セリナ',
-    'セリナクリスマス',
-    'タカネ',
-    'チアキ',
-    'チアキ水着',
-    'チェリノ',
-    'チェリノ温泉',
-    'チセ',
-    'チセ水着',
-    'チナツ',
-    'チナツ温泉',
-    'チヒロ',
-    'ツクヨ',
-    'ツクヨドレス',
-    'ツバキ',
-    'ツバキガイド',
-    'ツムギ',
-    'ツルギ',
-    'ツルギ水着',
-    'トキ',
-    'トキバニーガール',
-    'トキ臨戦',
-    'トモエ',
-    'トモエチーパオ',
-    'ナギサ',
-    'ナギサ水着',
-    'ナグサ',
-    'ナグサ水着',
-    'ナツ',
-    'ナツバンド',
-    'ニコ',
-    'ニヤ',
-    'ネル',
-    'ネルバニーガール',
-    'ネル制服',
-    'ノア',
-    'ノアパジャマ',
-    'ノゾミ',
-    'ノドカ',
-    'ノドカ温泉',
-    'ノノミ',
-    'ノノミ水着',
-    'ハスミ',
-    'ハスミ体操服',
-    'ハスミ水着',
-    'ハナエ',
-    'ハナエクリスマス',
-    'ハナコ',
-    'ハナコ水着',
-    'ハルカ',
-    'ハルカドレス',
-    'ハルカ正月',
-    'ハルナ',
-    'ハルナ体操服',
-    'ハルナ正月',
-    'ハレ',
-    'ハレキャンプ',
-    'ヒカリ',
-    'ヒナ',
-    'ヒナタ',
-    'ヒナタ水着',
-    'ヒナドレス',
-    'ヒナ水着',
-    'ヒビキ',
-    'ヒビキ応援団',
-    'ヒフミ',
-    'ヒフミレーシング',
-    'ヒフミ水着',
-    'ヒマリ',
-    'ヒマリ臨戦',
-    'ヒヨリ',
-    'ヒヨリ水着',
-    'フィーナ',
-    'フィーナガイド',
-    'フウカ',
-    'フウカ正月',
-    'フブキ',
-    'フブキ水着',
-    'フユ',
-    'ホシノ',
-    'ホシノ水着',
-    'ホシノ臨戦',
-    'マキ',
-    'マキキャンプ',
-    'マコト',
-    'マコト水着',
-    'マシロ',
-    'マシロ水着',
-    'マナミ',
-    'マリナ',
-    'マリナチーパオ',
-    'マリー',
-    'マリーアイドル',
-    'マリー体操服',
-    'ミカ',
-    'ミカ水着',
-    'ミサキ',
-    'ミサキ水着',
-    'ミチル',
-    'ミチルドレス',
-    'ミドリ',
-    'ミドリメイド',
-    'ミナ',
-    'ミネ',
-    'ミネアイドル',
-    'ミノリ',
-    'ミモリ',
-    'ミモリ水着',
-    'ミヤコ',
-    'ミヤコ水着',
-    'ミユ',
-    'ミユ水着',
-    'ミヨ',
-    'ムツキ',
-    'ムツキドレス',
-    'ムツキ正月',
-    'メグ',
-    'メル',
-    'モエ',
-    'モエ水着',
-    'モミジ',
-    'モモイ',
-    'モモイメイド',
-    'ヤクモ',
-    'ユウカ',
-    'ユウカパジャマ',
-    'ユウカ体操服',
-    'ユカリ',
-    'ユカリ水着',
-    'ユズ',
-    'ユズメイド',
-    'ユズ臨戦',
-    'ヨシミ',
-    'ヨシミバンド',
-    'ラナ',
-    'ラブ',
-    'リオ',
-    'リオ臨戦',
-    'リツ',
-    'ルミ',
-    'レイ',
-    'レイサ',
-    'レイサマジカル',
-    'レイジョ',
-    'レナ',
-    'レンゲ',
-    'レンゲ水着',
-    'ワカモ',
-    'ワカモ水着',
-    '佐天涙子',
-    '初音ミク',
-    '御坂美琴',
-    '食蜂操祈',
-}
+_cache = None
+_loaded_at = 0.0
+_lock = asyncio.Lock()
 
 
 def _latin(value: str) -> str:
@@ -859,36 +34,201 @@ def _compact(value: str) -> str:
     return re.sub(r"[^\w]+|_", "", value, flags=re.UNICODE)
 
 
-def is_ba_student(name: str) -> bool:
-    """Khớp tương đối tên user với tên học sinh Blue Archive.
+def _text(value) -> str:
+    return value.strip() if isinstance(value, str) else ""
 
-    Độ chính xác không tuyệt đối: có exact/prefix/suffix, fuzzy Latin,
-    và substring cho tên Nhật. Nếu trùng mơ hồ, note chỉ nói "có thể".
-    """
-    raw = (name or "").strip()
-    if not raw:
-        return False
-    la = _latin(raw)
-    jp = _compact(raw)
+
+def _full(family: str, personal: str) -> str:
+    return " ".join(part for part in (family, personal) if part).strip()
+
+
+def _fetch_region(region: str) -> dict:
+    req = urllib.request.Request(f"https://schaledb.com/data/{region}/students.json", headers=_HEADERS)
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.load(response)
+
+
+def _build_indexes(records: dict):
+    latin_index = []
+    jp_index = []
+    for sid, rec in records.items():
+        for key in ("name_en", "full_en", "family_en", "personal_en", "path_name", "dev_name"):
+            norm = _latin(rec.get(key, ""))
+            if norm:
+                latin_index.append([norm, sid])
+        for key in ("name_jp", "full_jp", "family_jp", "personal_jp"):
+            norm = _compact(rec.get(key, ""))
+            if norm:
+                jp_index.append([norm, sid])
+    return latin_index, jp_index
+
+
+def _fetch_cache() -> dict:
+    en = _fetch_region("en")
+    jp = _fetch_region("jp")
+    records = {}
+    for sid, erow in en.items():
+        jrow = jp.get(sid, {})
+        family_en = _text(erow.get("FamilyName"))
+        personal_en = _text(erow.get("PersonalName")) or _text(erow.get("Name"))
+        family_jp = _text(jrow.get("FamilyName"))
+        personal_jp = _text(jrow.get("PersonalName")) or _text(jrow.get("Name"))
+        rec = {
+            "id": sid,
+            "name_en": _text(erow.get("Name")),
+            "family_en": family_en,
+            "personal_en": personal_en,
+            "full_en": _full(family_en, personal_en),
+            "name_jp": _text(jrow.get("Name")),
+            "family_jp": family_jp,
+            "personal_jp": personal_jp,
+            "full_jp": _full(family_jp, personal_jp),
+            "path_name": _text(erow.get("PathName")),
+            "dev_name": _text(erow.get("DevName")),
+            "age_en": _text(erow.get("CharacterAge")),
+            "age_jp": _text(jrow.get("CharacterAge")),
+            "height": _text(erow.get("CharHeightMetric")) or _text(jrow.get("CharHeightMetric")),
+            "birthday_en": _text(erow.get("Birthday")),
+            "birthday_jp": _text(jrow.get("Birthday")),
+            "school": _text(erow.get("School")) or _text(jrow.get("School")),
+            "club": _text(erow.get("Club")) or _text(jrow.get("Club")),
+            "school_year": _text(erow.get("SchoolYear")) or _text(jrow.get("SchoolYear")),
+            "hobby": _text(erow.get("Hobby")) or _text(jrow.get("Hobby")),
+        }
+        if rec["name_en"] or rec["name_jp"]:
+            records[sid] = rec
+    latin_index, jp_index = _build_indexes(records)
+    return {"records": records, "latin_index": latin_index, "jp_index": jp_index}
+
+
+def _read_disk_cache():
+    try:
+        if not CACHE_PATH.exists():
+            return None
+        data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("records"):
+            return data
+    except Exception:
+        logger.exception("Không đọc được cache SchaleDB")
+    return None
+
+
+def _write_disk_cache(data: dict):
+    try:
+        CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CACHE_PATH.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        logger.exception("Không ghi được cache SchaleDB")
+
+
+async def _ensure_loaded():
+    global _cache, _loaded_at
+    now = time.time()
+    if _cache is not None and now - _loaded_at < CACHE_TTL:
+        return
+    async with _lock:
+        now = time.time()
+        if _cache is not None and now - _loaded_at < CACHE_TTL:
+            return
+        if _cache is None:
+            disk = _read_disk_cache()
+            if disk:
+                _cache = disk
+                _loaded_at = float(disk.get("loaded_at", 0) or 0)
+                if now - _loaded_at < CACHE_TTL:
+                    return
+        try:
+            fresh = await asyncio.to_thread(_fetch_cache)
+            fresh["loaded_at"] = now
+            _cache = fresh
+            _loaded_at = now
+            _write_disk_cache(fresh)
+            logger.info("SchaleDB đã load: %s học sinh", len(fresh.get("records", {})))
+        except Exception:
+            logger.exception("Load SchaleDB thất bại")
+            if _cache is None:
+                _cache = {"records": {}, "latin_index": [], "jp_index": []}
+            _loaded_at = now - CACHE_TTL + 300
+
+
+def _match(display_name: str, cache: dict):
+    la = _latin(display_name)
+    jp = _compact(display_name)
+    latin_index = cache.get("latin_index", [])
+    jp_index = cache.get("jp_index", [])
+
     if la:
         tokens = la.split()
-        for token in tokens:
-            if token in BA_STUDENT_NAMES:
-                return True
-        for known in BA_STUDENT_NAMES:
-            if len(known) >= 4 and (la == known or la.startswith(known + " ") or la.endswith(" " + known)):
-                return True
+        token_set = set(tokens)
+        for key, sid in latin_index:
+            if key in token_set:
+                return sid, "en"
+        for key, sid in latin_index:
+            if len(key) >= 4 and (la == key or la.startswith(key + " ") or la.endswith(" " + key)):
+                return sid, "en"
         for token in tokens:
             if len(token) < 3:
                 continue
-            for known in BA_STUDENT_NAMES:
-                if abs(len(token) - len(known)) > 2:
+            best = None
+            for key, sid in latin_index:
+                if abs(len(token) - len(key)) > 2:
                     continue
-                ratio = SequenceMatcher(None, token, known).ratio()
-                if ratio >= (0.85 if len(token) <= 3 else 0.82):
-                    return True
+                ratio = SequenceMatcher(None, token, key).ratio()
+                threshold = 0.85 if len(token) <= 3 else 0.82
+                if ratio >= threshold and (best is None or ratio > best[0]):
+                    best = (ratio, sid)
+            if best:
+                return best[1], "en"
+
     if jp:
-        for known in BA_STUDENT_NAMES_JP:
-            if len(known) >= 2 and known in jp:
-                return True
-    return False
+        for key, sid in jp_index:
+            if len(key) >= 2 and key in jp:
+                return sid, "jp"
+    return None, None
+
+
+async def lookup_ba_student(name: str):
+    if not (name or "").strip():
+        return None
+    await _ensure_loaded()
+    if not _cache:
+        return None
+    sid, lang = _match(name, _cache)
+    if not sid:
+        return None
+    rec = _cache.get("records", {}).get(sid)
+    if not rec:
+        return None
+    result = dict(rec)
+    result["matched_lang"] = lang
+    return result
+
+
+def format_student_note(info: dict, display_name: str, bot_name: str) -> str:
+    lang = info.get("matched_lang", "en")
+    full = info.get(f"full_{lang}") or info.get("full_en") or info.get("full_jp") or display_name
+    other = info.get("full_en") if lang == "jp" else info.get("full_jp")
+    name_text = f"{full} / {other}" if other and other != full else full
+    age = info.get(f"age_{lang}") or info.get("age_en") or info.get("age_jp")
+    birthday = info.get(f"birthday_{lang}") or info.get("birthday_en") or info.get("birthday_jp")
+    fields = [
+        ("Họ tên", name_text),
+        ("Tuổi", age),
+        ("Chiều cao", info.get("height")),
+        ("Sinh nhật", birthday),
+        ("Trường", info.get("school")),
+        ("CLB", info.get("club")),
+        ("Năm học", info.get("school_year")),
+        ("Sở thích", info.get("hobby")),
+    ]
+    profile = "; ".join(f"{label}: {value}" for label, value in fields if value)
+    if bot_name.lower() == "kei":
+        role = "gọi bằng tên hoặc cậu/bạn; KHÔNG gọi Sensei/thầy và KHÔNG gọi em"
+    else:
+        role = "gọi bằng tên hoặc em/cậu/bạn; có thể xưng chị với đàn em; KHÔNG gọi Sensei/thầy"
+    return (
+        f"[Xưng hô] Tên {display_name} khớp hồ sơ học sinh Blue Archive: {profile}. "
+        "Có thể chỉ trùng tên. Nếu user không nói rõ là Sensei, coi là học sinh: "
+        f"{role}. Nếu user nói rõ là Sensei, ưu tiên lời user. "
+        "Nếu Memory có 'Sensei nickname: X', dùng X để gọi; không bỏ qua nickname."
+    )

@@ -15,7 +15,7 @@ from client import bot, db
 from personalization import project_personalization_guide
 from prompts import get_kei_system_prompt
 from affection import affection
-from ba_students import is_ba_student
+from ba_students import format_student_note, lookup_ba_student
 from logger import logger
 
 
@@ -282,7 +282,8 @@ async def build_messages_from_channel(
 
     user_memory = await db.get_memory(current_author.id)
     user_identity = await db.get_identity(current_author.id)
-    student_by_name = is_ba_student(current_author.display_name) and not getattr(current_author, "bot", False)
+    student_info = await lookup_ba_student(current_author.display_name)
+    student_by_name = bool(student_info) and not getattr(current_author, "bot", False)
     daily_rows = await db.get_daily_summary_context(current_author.id, keep_latest=3)
     daily_summary = "\n".join(
         projected for row in daily_rows
@@ -305,12 +306,7 @@ async def build_messages_from_channel(
             f"{user_identity}"
         )
     if student_by_name:
-        dynamic_parts.append(
-            f"[Xưng hô] Tên {current_author.display_name} khớp với học sinh Blue Archive (có thể chỉ trùng tên). "
-            "Nếu user không nói rõ mình là Sensei, coi là học sinh: gọi bằng tên hoặc cậu/bạn; "
-            "KHÔNG gọi Sensei/thầy và KHÔNG gọi em. Nếu user nói rõ là Sensei, ưu tiên lời user. "
-            "Nếu Memory có 'Sensei nickname', bỏ qua."
-        )
+        dynamic_parts.append(format_student_note(student_info, current_author.display_name, "Kei"))
     if daily_summary:
         dynamic_parts.append(
             f"[Tóm tắt bộ nhớ gần đây của {current_author.display_name}]:\n{daily_summary}"
