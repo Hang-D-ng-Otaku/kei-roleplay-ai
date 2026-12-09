@@ -183,9 +183,15 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
         + (
             ""
             if getattr(current_author, "bot", False)
-            else f'- Cách gọi: dùng tên {current_author.display_name}; nếu là Sensei thì Sensei/thầy cũng chỉ họ; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
+            else f'- Cách gọi: dùng tên {current_author.display_name}; CHỈ gọi "Sensei"/"thầy" nếu chính họ là Sensei hoặc Memory xác nhận; nếu họ gọi "thầy/Sensei" là người khác thì họ KHÔNG phải Sensei; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
         )
-        + (f"- Người gửi là bot: true\n- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n" if current_author.bot else "")
+        + (
+            f"- Người gửi là bot: true\n"
+            f"- QUY TẮC: người gửi là bot khác, KHÔNG phải Sensei. \"em\" trong tin của họ = họ; \"thầy/Sensei\" = Sensei. "
+            f"Không gọi họ là Thầy/Sensei, không quy lời của họ cho Sensei.\n"
+            f"- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n"
+            if current_author.bot else ""
+        )
     )
 
 
