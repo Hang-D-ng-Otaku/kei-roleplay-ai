@@ -104,8 +104,6 @@ def _parse_body(body):
         tags += "<rel>" + " ".join(f"{k}{_fmt(v)}" for k, v in rel.items()) + "</rel>"
     if arousal:
         tags += f'<arousal_change amount="{_fmt(arousal)}"/>'
-    if lust:
-        tags += f'<lust_change amount="{lust:+d}"/>'
     if shocked:
         tags += f"<shocked>{shocked}</shocked>"
     return tags

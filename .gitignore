@@ -14,12 +14,17 @@ env.bak/
 venv.bak/
 
 # Database & Local storage
+/database/
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
 *.log
+
+# DB backups (không commit)
+*.db.bak
+*.db.bak_*
 
 # Runtime state (không commit)
 message_map.json

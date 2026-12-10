@@ -217,6 +217,23 @@ class Database:
                         "UPDATE user_lust SET lewd_points = ?, lewd_curve = 1 WHERE user_id = ?",
                         (_new, _uid),
                     )
+            if "lust_curve_v2" not in _lust_cols:
+                # Đổi thang Lust 5 cấp (0..5) sang 10 cấp (0..10): giữ vị trí tương đối,
+                # reset tiến độ trong cấp (điểm cũ không cùng thang đo).
+                await db.execute(
+                    "ALTER TABLE user_lust ADD COLUMN lust_curve_v2 INTEGER NOT NULL DEFAULT 0"
+                )
+                async with db.execute(
+                    "SELECT user_id, lust_level FROM user_lust"
+                ) as _cur:
+                    _rows = await _cur.fetchall()
+                for _uid, _lv in _rows:
+                    _new_lv = min(int(C.LUST_MAX_LEVEL), max(0, int(_lv or 0)) * 2)
+                    await db.execute(
+                        "UPDATE user_lust SET lust_level = ?, lewd_points = 0, "
+                        "lust_curve_v2 = 1 WHERE user_id = ?",
+                        (_new_lv, _uid),
+                    )
             await db.execute(
                 """CREATE TABLE IF NOT EXISTS user_experience (
                     user_id INTEGER PRIMARY KEY,
@@ -789,6 +806,28 @@ class Database:
             )
             await db.commit()
 
+    async def get_milestone_keys(self, user_id: int) -> set[str]:
+        async with aiosqlite.connect(self.path) as db:
+            async with db.execute(
+                "SELECT event_key FROM memory_events WHERE user_id = ? AND kind = 'milestone'",
+                (int(user_id),),
+            ) as cur:
+                return {str(row[0]) for row in await cur.fetchall()}
+
+    async def mark_milestones_announced(self, user_id: int, event_keys: list[str]):
+        keys = [k for k in (event_keys or []) if k]
+        if not keys:
+            return
+        now = datetime.now(timezone.utc).isoformat()
+        placeholders = ", ".join("?" for _ in keys)
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                f"UPDATE memory_events SET announced_at = COALESCE(announced_at, ?) "
+                f"WHERE user_id = ? AND kind = 'milestone' AND event_key IN ({placeholders})",
+                [now, int(user_id), *keys],
+            )
+            await db.commit()
+
     async def clear_memory_events(self, user_id: int):
         async with aiosqlite.connect(self.path) as db:
             await db.execute("DELETE FROM memory_events WHERE user_id = ?", (user_id,))
@@ -1129,6 +1168,16 @@ class Database:
     async def reset_arousal(self, user_id: int):
         """Reset transient arousal to 0 (climax)."""
         await self.set_arousal(user_id, 0.0)
+
+    async def reset_lewd(self, user_id: int):
+        """Reset persistent lust (level + progress) to 0."""
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute(
+                "UPDATE user_lust SET lust_level = 0, lewd_points = 0, updated_at = ? "
+                "WHERE user_id = ?",
+                (datetime.now(timezone.utc).isoformat(), user_id),
+            )
+            await db.commit()
 
     async def get_lust_level(self, user_id: int) -> int:
         """Persistent lust level 0..LUST_MAX_LEVEL (optional very slow decay)."""

@@ -396,6 +396,22 @@ async def build_messages_from_channel(
                 dynamic_parts.append(milestone_line)
         except Exception:
             logger.exception("Không tạo được milestone prompt cho user=%s", current_author.id)
+    if not getattr(current_author, "bot", False):
+        try:
+            afterglow_line = await memories.afterglow_prompt_line(current_author.id)
+            if afterglow_line:
+                dynamic_parts.append(afterglow_line)
+        except Exception:
+            logger.exception("Không tạo được afterglow prompt cho user=%s", current_author.id)
+        if enable_nsfw:
+            try:
+                firsts_line = await memories.pending_firsts_prompt_line(
+                    current_author.id, nsfw=True
+                )
+                if firsts_line:
+                    dynamic_parts.append(firsts_line)
+            except Exception:
+                logger.exception("Không tạo được first-time prompt cho user=%s", current_author.id)
     if not scene_outfit_block:
         default_outfit_block = await outfits.build_prompt_block(current_author.id)
         if default_outfit_block:

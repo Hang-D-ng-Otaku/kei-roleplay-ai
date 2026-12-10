@@ -32,6 +32,7 @@ from gifts import CUSTOM_GIFT_ACTIVE, clamp_custom_bond
 from config import (
     AFFECTION_AROUSED_BOND_THRESHOLD,
     LUST_MAX_LEVEL,
+    LUST_PROACTIVE_LEVEL,
     SPEEDRUN_BOND_MULT,
     SPEEDRUN_BOND_START,
     SPEEDRUN_LUST_BONUS,
@@ -371,6 +372,12 @@ class AffectionManager:
     async def reset_arousal(self, user_id: int):
         await _lust.reset_arousal(user_id)
 
+    async def reset_lewd(self, user_id: int):
+        await db.reset_lewd(user_id)
+
+    async def add_bond_bonus(self, user_id: int, amount: float) -> float:
+        return await _bond.add_and_get_immediate(int(user_id), float(amount))
+
     async def get_arousal_level(self, user_id: int) -> int:
         return await _lust.get_arousal_level(user_id)
 
@@ -539,7 +546,7 @@ class AffectionManager:
                 bond_threshold = SPEEDRUN_NSFW_BOND_THRESHOLD if speedrun else AFFECTION_AROUSED_BOND_THRESHOLD
                 bond_allows_proactive = ctx.get("bond_value", 0.0) >= bond_threshold
                 lust_level = int(ctx.get("lust_level", 0) or 0)
-                lust_allows_proactive = lust_level >= LUST_MAX_LEVEL - 1
+                lust_allows_proactive = lust_level >= LUST_PROACTIVE_LEVEL
                 allows_proactive = bond_allows_proactive or lust_allows_proactive
                 lines.append(
                     f"Arousal lv{arousal_level} ({arousal_value:.0f}/100, tạm thời). Lust {_lust.lust_name(lust_level)}. "
@@ -564,7 +571,7 @@ class AffectionManager:
         if nsfw:
             lines.append(
                 "Hứng rõ thì xuất tag ẩn `<arousal_change amount=\"+X\"/>` (X ≤ 40); "
-                "lên đỉnh thì `<climax/>`; tính cách dâm đổi thật thì `<lust_change amount=\"+1\"/>`."
+                "lên đỉnh thì `<climax/>`."
             )
         if ctx["was_sleeping"]:
             lines.append("Just woke up: slightly drowsy, mention at most once.")

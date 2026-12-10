@@ -116,6 +116,20 @@ INTIMACY_SCENE_IDLE_MINUTES = 45
 INTIMACY_CUM_DEDUPE_MINUTES = 10
 INTIMACY_PROMPT_RECENT_LIMIT = 5
 
+# ── Lần đầu (first-time milestones) ──
+# Mỗi "lần đầu" chỉ kích hoạt 1 lần; xong thì biến khỏi prompt.
+FIRST_AFTERGLOW_MINUTES = 30
+FIRST_BOND_BONUS_BY_ACT = {
+    "kiss": 4.0, "hug": 3.0, "hand": 3.0, "cuddle": 4.0,
+    "sleep": 6.0, "bathe": 6.0, "grope": 5.0, "show": 6.0,
+    "oral": 8.0, "job": 7.0, "toy": 7.0, "finger": 7.0, "sex": 10.0,
+}
+FIRST_EXP_BONUS_BY_ACT = {
+    "kiss": 2.0, "hug": 1.0, "hand": 1.0, "cuddle": 2.0,
+    "sleep": 3.0, "bathe": 3.0, "grope": 3.0, "show": 3.0,
+    "oral": 4.0, "job": 4.0, "toy": 4.0, "finger": 4.0, "sex": 5.0,
+}
+
 REFLECTION_TIMEOUT_SECONDS = 300
 REFLECTION_MAX_TOKENS = 8192
 DAILY_SUMMARY_TIMEOUT_SECONDS = 90
@@ -412,36 +426,47 @@ RESPONSE_LENGTH_PRESETS = {
 SPEEDRUN_SETTING_KEY = "speedrun"
 SPEEDRUN_BONUS_APPLIED_KEY = "speedrun_bonus_applied"
 SPEEDRUN_BOND_START = 60.0
-SPEEDRUN_LUST_BONUS = 4
+SPEEDRUN_LUST_BONUS = 7
 SPEEDRUN_BOND_MULT = 2.5
 SPEEDRUN_NSFW_BOND_THRESHOLD = 50.0
 
 # ── Bật/tắt hiển thị NSFW (chỉ ẩn hiển thị, không tắt logic AI) ──
 # Mặc định (None) = BẬT. Giá trị "0" = TẮT.
 NSFW_MASTER_SETTING_KEY = "nsfw_master"           # master: tắt -> ẩn mọi mục NSFW bên dưới
-SHOW_LUST_LEVEL_SETTING_KEY = "show_lust_level"   # dòng "🔥 Lust nền lvX/5"
+SHOW_LUST_LEVEL_SETTING_KEY = "show_lust_level"   # dòng "🔥 Lust nền lvX/10"
 LUST_BAR_SETTING_KEY = "lust_bar"                 # thanh "💦 Độ dâm"
 SHOW_AROUSAL_SETTING_KEY = "show_arousal"         # dòng "💗 Độ nứng / arousal"
 SHOW_NSFW_FOOTER_SETTING_KEY = "show_nsfw_footer" # Lust/Arousal trong footer mỗi reply
 
 # ── Lust (persistent level) + Arousal (transient) ──
 # Lust = tính cách dâm LÂU DÀI, lưu DB theo cấp độ 0..LUST_MAX_LEVEL, mặc định KHÔNG decay.
-LUST_MAX_LEVEL = 5
-LUST_LEVEL_NAMES = ("Trong sáng", "Tò mò", "Hứng thú", "Dâm ngầm", "Dâm rõ", "Dâm cực")
+LUST_MAX_LEVEL = 10
+LUST_LEVEL_NAMES = (
+    "Trong sáng", "Tò mò", "Hứng thú", "Ngại ngùng", "Dâm ngầm",
+    "Dâm rõ", "Dâm cực", "Cuồng dâm", "Nghiện", "Thèm khát", "Buông thả",
+)
 LUST_LEVEL_DESC = {
     0: "chưa để ý gì đến chuyện 18+, thuần khiết",
-    1: "bắt đầu tò mò, ngại nhưng không ghét",
+    1: "bắt đầu để ý, ngại nhưng không ghét",
     2: "hứng thú rõ, dễ bị trêu",
-    3: "dâm ngầm, nghĩ nhiều nhưng còn giữ kẽ",
-    4: "dâm rõ, chủ động hơn",
-    5: "dâm cực, gần như lúc nào cũng nghĩ tới",
+    3: "nghĩ tới nhưng còn giữ kẽ, ngại ngùng",
+    4: "dâm ngầm, nghĩ nhiều, bắt đầu thích",
+    5: "dâm rõ, chủ động hơn",
+    6: "dâm cực, thường xuyên nghĩ tới",
+    7: "cuồng dâm, khó kiềm chế",
+    8: "nghiện cảm giác, thèm được chạm",
+    9: "thèm khát rõ rệt, gần như lúc nào cũng muốn",
+    10: "buông thả hoàn toàn, không còn giữ kẽ",
 }
 LUST_TAG_MAX = 1              # 1 tag chỉ đổi tối đa 1 cấp
 LUST_DAILY_CAP = 0           # legacy: đã bỏ cap cấp/ngày
 LUST_DECAY_PER_DAY = 0.0
-LUST_CURVE_BASE = 20.0          # ngưỡng parabol: tổng điểm tới cấp n = BASE * n^2
+LUST_CURVE_BASE = 20.0          # tổng điểm tới cấp n = BASE * n^2 + LINEAR * n
+LUST_CURVE_LINEAR = 40.0        # thành phần tuyến tính: cấp đầu dễ, cấp sau khó dần
 LUST_INTIMACY_PER_LEVEL = 100.0  # legacy (không còn dùng để tính cấp)
-LUST_CLIMAX_BONUS = 40.0         # điểm thưởng khi climax
+LUST_CLIMAX_BONUS = 20.0         # điểm thưởng khi climax
+LUST_POINTS_PER_AROUSAL = 0.5    # arousal -> điểm dâm (một phần, tránh tăng quá nhanh)
+LUST_PROACTIVE_LEVEL = 8         # từ cấp này coi là "Lust nền cao" (tương đương lv4/5 cũ)
 LUST_INTIMACY_MIN_AROUSAL = 10.0 # arousal dưới ngưỡng này coi là "ngọt", không tính điểm
 LUST_SWEET_POINTS = -2.0         # cảnh ngọt/SFW trừ điểm (trong sáng lại)
 LUST_DECAY_DAYS = 30.0           # không thân mật N ngày -> trừ 1 ngưỡng điểm     # 0 = không decay; >0 = mất bấy nhiêu cấp/ngày
@@ -450,7 +475,7 @@ LUST_DECAY_DAYS = 30.0           # không thân mật N ngày -> trừ 1 ngưỡ
 def lust_total_points(level: int) -> float:
     """Tổng điểm tích luỹ cần để đạt `level` (parabol, cấp càng cao càng khó)."""
     level = max(0, min(int(level), LUST_MAX_LEVEL))
-    return float(LUST_CURVE_BASE) * level * level
+    return float(LUST_CURVE_BASE) * level * level + float(LUST_CURVE_LINEAR) * level
 
 
 def lust_level_need(level: int) -> float:

@@ -641,45 +641,69 @@ async def call_model(
 
                 # Intimacy stats: tag là control data, không bao giờ hiện ra Discord.
                 # SFW không ghi nhận intimacy, kể cả khi model lỡ phát tag.
+                _intimacy = None
                 if nsfw:
                     try:
-                        await intimacy.record_tags(
+                        _intimacy = await intimacy.record_tags(
                             author.id, channel.id, message_id, final_reply, source="main"
                         )
                     except Exception:
                         logger.exception("Không ghi được intimacy event cho user=%s", author.id)
+                    _new_firsts: list[str] = []
                     try:
-                        await memories.sync_intimacy_milestones(author.id)
+                        _new_firsts = await memories.sync_intimacy_milestones(author.id)
                     except Exception:
                         logger.exception("Không ghi được intimacy milestone cho user=%s", author.id)
+                    if _new_firsts:
+                        try:
+                            await memories.mark_firsts_announced(author.id, _new_firsts)
+                            await memories.mark_afterglow(author.id, _new_firsts)
+                            _bond_bonus, _exp_bonus = memories.first_time_rewards(_new_firsts)
+                            if _bond_bonus > 0:
+                                await affection.add_bond_bonus(author.id, _bond_bonus)
+                            if _exp_bonus > 0:
+                                await affection.increment_experience(author.id, _exp_bonus)
+                            affection.nudge_mood(min(6.0, 2.0 + len(_new_firsts)))
+                            logger.info(
+                                "[first] user=%s keys=%s bond+%.1f exp+%.1f",
+                                author.id, _new_firsts, _bond_bonus, _exp_bonus,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Không áp dụng thưởng lần đầu cho user=%s", author.id
+                            )
 
                 # Arousal (transient) + Lust (persistent level)
                 lust_tags = affection.parse_lust_tags(final_reply)
-                if lust_tags["arousal"]:
-                    await affection.add_arousal(author.id, lust_tags["arousal"])
-                    _stats["arousal"] = _stats.get("arousal", 0) + lust_tags["arousal"]
-                    logger.info("[arousal] %+g for user=%s", lust_tags["arousal"], author.id)
-                if lust_tags["lust"]:
-                    _before = await affection.get_lust_level(author.id)
-                    level = await affection.add_lust_level(author.id, lust_tags["lust"])
-                    _applied = level - _before
-                    if _applied:
-                        _stats["lust"] = _stats.get("lust", 0) + _applied
-                    logger.info(
-                        "[lust] level %+d requested, applied %+d for user=%s -> lv%d",
-                        lust_tags["lust"], _applied, author.id, level,
-                    )
+                _arousal_gain = 0.0
+                if nsfw:
+                    _arousal_gain = lust_tags["arousal"]
+                    if not _arousal_gain and _intimacy and _intimacy.get("acts"):
+                        _defaults = {"sex": 25.0, "oral": 20.0, "toy": 18.0,
+                                     "finger": 15.0, "job": 12.0, "show": 8.0}
+                        _arousal_gain = max(
+                            (_defaults.get(a, 0.0) for a in _intimacy["acts"]), default=0.0
+                        )
+                        if _arousal_gain:
+                            logger.info(
+                                "[arousal] fallback %+g for user=%s acts=%s",
+                                _arousal_gain, author.id, _intimacy["acts"],
+                            )
+                    if _arousal_gain:
+                        await affection.add_arousal(author.id, _arousal_gain)
+                        _stats["arousal"] = _stats.get("arousal", 0) + _arousal_gain
+                        logger.info("[arousal] %+g for user=%s", _arousal_gain, author.id)
                 # Điểm dâm: thân mật thật thì +, cảnh ngọt th�� trừ; climax thưởng thêm.
                 _lewd = 0.0
                 _min = float(getattr(config, "LUST_INTIMACY_MIN_AROUSAL", 10))
-                if lust_tags["arousal"] >= _min:
-                    _lewd += lust_tags["arousal"]
-                elif not lust_tags["arousal"] and float((_stats.get("mood") or {}).get("warmth") or 0) > 0:
+                if _arousal_gain >= _min:
+                    _lewd += _arousal_gain * float(getattr(config, "LUST_POINTS_PER_AROUSAL", 0.5))
+                elif not _arousal_gain and float((_stats.get("mood") or {}).get("warmth") or 0) > 0:
                     _lewd += float(getattr(config, "LUST_SWEET_POINTS", -2))
-                if lust_tags["climax"]:
+                if nsfw and lust_tags["climax"]:
                     await affection.reset_arousal(author.id)
                     logger.info("[arousal] reset for user=%s (climax)", author.id)
-                    _lewd += float(getattr(config, "LUST_CLIMAX_BONUS", 40))
+                    _lewd += float(getattr(config, "LUST_CLIMAX_BONUS", 20))
                 if _lewd:
                     _r = await affection.add_lewd(author.id, _lewd)
                     if _r["levels"]:

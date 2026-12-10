@@ -95,7 +95,8 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} promises` - Xem lời hứa còn hiệu lực từ tóm tắt gần nhất (DM-only)
 `{config.BOT_PREFIX} mood` - Xem toàn bộ trục cảm xúc (NSFW/DM kèm arousal)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
-`{config.BOT_PREFIX} lust reset` - Reset lust về 0 (manual)
+`{config.BOT_PREFIX} lust reset` - Reset Lust về 0 (manual)
+`{config.BOT_PREFIX} arousal reset [@user]` - Reset arousal (hưng phấn) về 0; kèm @user nếu là admin
 `{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Kei (dropdown, `gift <món>` hoặc quà tự chọn)
 `{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn (mô tả cả bộ, không chỉ phụ kiện)
@@ -1746,8 +1747,24 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "lust reset":
-        await affection.reset_arousal(message.author.id)
-        await message.channel.send("Hừ~ đã reset hưng phấn của Sensei rồi đó nha~")
+        await affection.reset_lewd(message.author.id)
+        await message.channel.send("Đã reset Lust của Sensei về 0 nha~")
+        return True
+
+    if lowered in ("arousal reset", "reset arousal"):
+        target = message.author
+        mentioned = message.mentions[0] if message.mentions else None
+        if mentioned and mentioned.id != message.author.id:
+            perms = getattr(message.author, "guild_permissions", None)
+            if not perms or not (perms.administrator or perms.manage_guild):
+                await message.channel.send("Chỉ admin mới reset arousal cho người khác được nha~")
+                return True
+            target = mentioned
+        await affection.reset_arousal(target.id)
+        if target.id == message.author.id:
+            await message.channel.send("Đã reset arousal (hưng phấn) của Sensei về 0 nha~")
+        else:
+            await message.channel.send(f"Đã reset arousal của {target.display_name} về 0 nha~")
         return True
 
     if lowered == "speedrun":
@@ -1905,7 +1922,7 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             parts.append("↔️ **Quan hệ:** " + ", ".join(
                 f"{_REL_AXIS_VI.get(a, a)} {_REL_WORD_VI.get(w, w)}" for a, w in rel_axes))
         if show_lust_level:
-            parts.append(f"🔥 **Lust nền** — lv{lust_level}/5 · {lust_name}")
+            parts.append(f"🔥 **Lust nền** — lv{lust_level}/{int(config.LUST_MAX_LEVEL)} · {lust_name}")
         if is_dm:
             if show_lust_bar:
                 _lewd = await affection.get_lewd(message.author.id)

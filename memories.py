@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import config
 from logger import logger
@@ -15,16 +15,33 @@ from logger import logger
 BIRTHDAY_SETTING = "birthday_mmdd"
 RESET_SETTING = "memories_reset_at"
 FIRST_MEET_KEY = "first_meet"
+AFTERGLOW_UNTIL_SETTING = "first_afterglow_until"
+AFTERGLOW_KEYS_SETTING = "first_afterglow_keys"
 _CACHE_SECONDS = 60
 _CACHE: dict[int, float] = {}
 
-_ACTUAL_INTIMACY_ACTS = ("sex", "job", "toy", "finger", "oral")
+_ACTUAL_INTIMACY_ACTS = ("sex", "job", "toy", "finger", "oral", "grope")
 _FIRST_ACT_KEYS = {
     "sex": ("first_sex", "Lần đầu sex"),
     "job": ("first_job", "Lần đầu job"),
     "toy": ("first_toy", "Lần đầu dùng toy"),
     "finger": ("first_finger", "Lần đầu dùng ngón tay"),
     "oral": ("first_oral", "Lần đầu oral"),
+    "show": ("first_show", "Lần đầu show hàng"),
+    "kiss": ("first_kiss", "Lần đầu hôn"),
+    "hug": ("first_hug", "Lần đầu ôm"),
+    "hand": ("first_hand", "Lần đầu nắm tay"),
+    "cuddle": ("first_cuddle", "Lần đầu âu yếm"),
+    "sleep": ("first_sleep", "Lần đầu ngủ chung"),
+    "bathe": ("first_bathe", "Lần đầu tắm chung"),
+    "grope": ("first_grope", "Lần đầu bị sờ mó"),
+}
+_KEY_TO_ACT = {key: act for act, (key, _title) in _FIRST_ACT_KEYS.items()}
+_KEY_TITLES = {key: title for _act, (key, title) in _FIRST_ACT_KEYS.items()}
+_FIRST_DISPLAY_VI = {
+    "sex": "sex", "job": "job", "toy": "toy", "finger": "finger", "oral": "oral",
+    "show": "show body", "kiss": "hôn", "hug": "ôm", "hand": "nắm tay",
+    "cuddle": "âu yếm", "sleep": "ngủ chung", "bathe": "tắm chung", "grope": "sờ mó",
 }
 _BOND_MILESTONES = (
     (50, "bond_50", "Bond 50 — thân thiết hơn"),
@@ -45,12 +62,19 @@ _TITLES = {
     "first_lover": "Thành người yêu",
     "first_date": "Lần đầu hẹn hò",
     "first_kiss": "Lần đầu hôn",
+    "first_hug": "Lần đầu ôm",
+    "first_hand": "Lần đầu nắm tay",
+    "first_cuddle": "Lần đầu âu yếm",
+    "first_sleep": "Lần đầu ngủ chung",
+    "first_bathe": "Lần đầu tắm chung",
+    "first_grope": "Lần đầu bị sờ mó",
     "first_special": "Quan hệ đặc biệt",
     "ring_given": "Được Sensei tặng nhẫn",
 }
 NSFW_MILESTONE_KEYS = {
     "first_intimacy", "first_sex", "first_oral", "first_toy", "first_finger",
     "first_job", "first_finish", "first_creampie", "first_mouth", "first_show",
+    "first_grope", "first_bathe", "first_sleep",
 }
 _CONFESSION_RE = re.compile(r"(tỏ\s*tình|to\s*tinh|confess(?:ion|ed)?)", re.IGNORECASE)
 _LOVER_RE = re.compile(
@@ -193,42 +217,37 @@ async def sync_bond_milestones(user_id: int, bond: float) -> None:
             await record_milestone(int(user_id), event_key, title=title)
 
 
-async def sync_intimacy_milestones(user_id: int, since: str | None = None) -> None:
+async def sync_intimacy_milestones(user_id: int, since: str | None = None) -> list[str]:
+    """Ghi các 'lần đầu' mới; trả về event_key vừa tạo để thưởng/afterglow."""
     db = _db()
+    uid = int(user_id)
     if since is None:
-        since = await db.get_user_setting(int(user_id), RESET_SETTING)
-    firsts = await db.get_intimacy_firsts(int(user_id), since=since)
+        since = await db.get_user_setting(uid, RESET_SETTING)
+    firsts = await db.get_intimacy_firsts(uid, since=since)
     acts = firsts.get("acts") or {}
     cums = firsts.get("cums") or {}
+    new_keys: list[str] = []
+
+    async def _rec(event_key: str, title: str | None = None, created_at: str | None = None):
+        if await record_milestone(uid, event_key, title=title, created_at=created_at):
+            new_keys.append(event_key)
 
     actual = {act: at for act, at in acts.items() if act in _ACTUAL_INTIMACY_ACTS and at}
     if actual or cums:
         first_at = min(list(actual.values()) + list(cums.values()))
-        await record_milestone(int(user_id), "first_intimacy", created_at=first_at)
+        await _rec("first_intimacy", created_at=first_at)
 
     for act, (event_key, title) in _FIRST_ACT_KEYS.items():
         if acts.get(act):
-            # Only first sex is a "major" popup; the other firsts stay in the command log.
-            await record_milestone(
-                int(user_id), event_key, title=title,
-                created_at=acts[act], announced=(act != "sex"),
-            )
-
-    if acts.get("show"):
-        await record_milestone(
-            int(user_id), "first_show", title=_TITLES["first_show"], created_at=acts["show"]
-        )
+            await _rec(event_key, title=title, created_at=acts[act])
 
     if cums:
-        await record_milestone(
-            int(user_id), "first_finish", created_at=min(cums.values())
-        )
+        await _rec("first_finish", created_at=min(cums.values()))
     if cums.get("inside"):
-        await record_milestone(int(user_id), "first_creampie", created_at=cums["inside"])
+        await _rec("first_creampie", created_at=cums["inside"])
     if cums.get("mouth"):
-        await record_milestone(
-            int(user_id), "first_mouth", created_at=cums["mouth"], announced=True
-        )
+        await _rec("first_mouth", created_at=cums["mouth"])
+    return new_keys
 
 
 async def ensure_milestones(user_id: int, bond: float | None = None, force: bool = False) -> None:
@@ -304,6 +323,84 @@ async def pending_prompt_line(
     detail = _clean_detail(row.get("detail"), 80)
     text = f"{title} — {detail}" if detail and detail.lower() not in title.lower() else title
     return f"[Cột mốc mới: {text[:180]}]"
+
+
+def first_time_title(event_key: str) -> str:
+    return _TITLES.get(event_key) or _KEY_TITLES.get(event_key) or event_key
+
+
+def first_time_rewards(event_keys) -> tuple[float, float]:
+    bond = 0.0
+    exp = 0.0
+    for key in event_keys or ():
+        act = _KEY_TO_ACT.get(key)
+        if not act:
+            continue
+        bond += float(config.FIRST_BOND_BONUS_BY_ACT.get(act, 0.0))
+        exp += float(config.FIRST_EXP_BONUS_BY_ACT.get(act, 0.0))
+    return bond, exp
+
+
+async def mark_firsts_announced(user_id: int, event_keys) -> None:
+    keys = [k for k in (event_keys or []) if k]
+    if keys:
+        await _db().mark_milestones_announced(int(user_id), keys)
+
+
+async def mark_afterglow(user_id: int, event_keys) -> None:
+    keys = [k for k in (event_keys or []) if k]
+    if not keys:
+        return
+    db = _db()
+    until = datetime.now(timezone.utc) + timedelta(
+        minutes=max(1, int(getattr(config, "FIRST_AFTERGLOW_MINUTES", 30)))
+    )
+    await db.set_user_setting(int(user_id), AFTERGLOW_UNTIL_SETTING, until.isoformat())
+    await db.set_user_setting(int(user_id), AFTERGLOW_KEYS_SETTING, ",".join(keys))
+
+
+async def afterglow_prompt_line(user_id: int) -> str:
+    db = _db()
+    uid = int(user_id)
+    until_raw = await db.get_user_setting(uid, AFTERGLOW_UNTIL_SETTING)
+    keys_raw = await db.get_user_setting(uid, AFTERGLOW_KEYS_SETTING)
+    if not until_raw or not keys_raw:
+        return ""
+    try:
+        until = datetime.fromisoformat(str(until_raw))
+    except (TypeError, ValueError):
+        until = None
+    if until is not None and until.tzinfo is None:
+        until = until.replace(tzinfo=timezone.utc)
+    if until is None or datetime.now(timezone.utc) >= until:
+        await db.delete_setting(uid, AFTERGLOW_UNTIL_SETTING)
+        await db.delete_setting(uid, AFTERGLOW_KEYS_SETTING)
+        return ""
+    titles = ", ".join(first_time_title(k) for k in str(keys_raw).split(",") if k)
+    if not titles:
+        return ""
+    return (
+        f"[Afterglow lần đầu: {titles} — vừa xong nên dịu và bám Sensei hơn, "
+        "có thể nhắc nhẹ đúng 1 lần, không phô trương.]"
+    )
+
+
+async def pending_firsts_prompt_line(user_id: int, nsfw: bool = False) -> str:
+    if not nsfw:
+        return ""
+    existing = await _db().get_milestone_keys(int(user_id))
+    remaining = [
+        _FIRST_DISPLAY_VI.get(act, act)
+        for act, (key, _title) in _FIRST_ACT_KEYS.items()
+        if key not in existing
+    ]
+    if not remaining:
+        return ""
+    return (
+        "[Lần đầu còn trống: " + ", ".join(remaining) +
+        ". Nếu lượt này THẬT SỰ là lần đầu, gắn đúng tag tương ứng; "
+        "phản ứng rõ hơn (ngại, chậm, khắc sâu khoảnh khắc). Đã có rồi thì không gắn lại.]"
+    )
 
 
 async def record_gift(user_id: int, gift_name: str = "") -> bool:
@@ -532,5 +629,7 @@ async def forget(user_id: int) -> None:
     uid = int(user_id)
     await _db().clear_memory_events(uid)
     await _db().delete_setting(uid, BIRTHDAY_SETTING)
+    await _db().delete_setting(uid, AFTERGLOW_UNTIL_SETTING)
+    await _db().delete_setting(uid, AFTERGLOW_KEYS_SETTING)
     await _db().set_setting(uid, RESET_SETTING, _now_iso())
     _CACHE.pop(uid, None)
