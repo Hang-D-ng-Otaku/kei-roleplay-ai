@@ -25,12 +25,16 @@ def _consecutive_bot_streak(collected, current_author) -> int:
     """Đếm số lượt liên tiếp (tính cả tin hiện tại) không có người thật nào xen vào -
     tức toàn bộ là tin từ bot (kể cả chính Kei) nói qua nói lại với nhau.
     Đếm ở tầng code cho chắc, vì model nhỏ tự đếm trong history rất hay sai."""
-    streak = 1 if current_author.bot else 0
+    if not current_author.bot:
+        return 0
+    streak = 1
+    last_author_id = current_author.id
     for m in reversed(collected):
-        if getattr(m.author, "bot", False):
-            streak += 1
-        else:
+        if not getattr(m.author, "bot", False):
             break
+        if m.author.id != last_author_id:
+            streak += 1
+            last_author_id = m.author.id
     return streak
 
 
@@ -217,7 +221,14 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
                 else f'- Cách gọi: dùng tên {current_author.display_name}; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
             )
         )
-        + (f"- Người gửi là bot: true\n- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n" if current_author.bot else "")
+        + (
+            "- Người gửi là bot: true\n"
+            f"- Đối phương là bot ({current_author.display_name}). Chỉ nhập vai bản thân, "
+            "KHÔNG viết thay lời/hành động của đối phương.\n"
+            "- Số lượt bot-only liên tiếp (nhiều tin liền của cùng bot = 1 lượt), "
+            f"TÍNH CẢ LƯỢT NÀY: {bot_streak}\n"
+            if current_author.bot else ""
+        )
     )
 
 
@@ -450,6 +461,24 @@ async def build_messages_from_channel(
         except Exception:
             pass
     bot_streak = _consecutive_bot_streak(collected, current_author)
+    if current_author.bot:
+        too_long = bot_streak >= config.BOT_CHAT_SOFT_TURNS
+        if not too_long:
+            last_human = next(
+                (m for m in reversed(collected) if not getattr(m.author, "bot", False)),
+                None,
+            )
+            if last_human is not None:
+                try:
+                    age = (datetime.now(timezone.utc) - last_human.created_at).total_seconds()
+                    too_long = age >= config.BOT_CHAT_SOFT_MINUTES * 60
+                except Exception:
+                    pass
+        if too_long:
+            dynamic_parts.append(
+                "[Chat đã dài] Tóm lại chủ đề và chào tạm biệt nếu đã hết chuyện; "
+                "không mở chủ đề mới."
+            )
     dynamic_parts.append(build_context_info(channel, current_author, bot_streak, is_sensei=is_sensei))
     if scene_block:
         dynamic_parts.append(scene_block)

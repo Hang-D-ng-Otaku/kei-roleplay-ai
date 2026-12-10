@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections import deque
 
 import discord
@@ -251,41 +252,107 @@ async def on_ready():
     logger.info("Bot sẵn sàng: %s (id=%s), đang ở %d server", bot.user, bot.user.id, len(bot.guilds))
 
 
-@bot.event
-async def on_message(message: discord.Message):
-    if message.author.id == bot.user.id:
-        return
-    if message.author.bot and "@kei" not in message.content.lower() and "!kei" not in message.content.lower() and not bot.user in message.mentions:
-        return
+_BOT_NOISE_RE = re.compile(
+    r"(welcome|chào mừng|level up|lên cấp|rank up|xp|đã tham gia|đã rời|"
+    r"boost|ticket|report|notification|thông báo|reminder|giveaway|poll)",
+    re.IGNORECASE,
+)
+_BOT_BURSTS = {}
 
-    content = message.clean_content.strip()
-    is_mention = bot.user in message.mentions
-    is_prefix = content.startswith(config.BOT_PREFIX)
-    is_dm = message.guild is None
-    is_kei_in_content = False #"kei" in content.lower()
 
-    if is_prefix:
-        cmd_text = content[len(config.BOT_PREFIX):].strip()
-        handled = await handle_command(message, cmd_text)
-        if handled:
+def _is_reply_to_me(message: discord.Message) -> bool:
+    reference = getattr(message, "reference", None)
+    resolved = getattr(reference, "resolved", None) if reference else None
+    author = getattr(resolved, "author", None)
+    me = getattr(bot, "user", None)
+    return bool(me and author and getattr(author, "id", None) == me.id)
+
+
+def _is_bot_noise(message: discord.Message) -> bool:
+    if getattr(message, "type", None) != discord.MessageType.default:
+        return True
+    content = (message.clean_content or "").strip()
+    if not content:
+        return True
+    return bool(_BOT_NOISE_RE.search(content))
+
+
+def _restart_bot_burst_task(key, state):
+    task = state.get("task")
+    if task is not None and not task.done():
+        task.cancel()
+    state["task"] = asyncio.create_task(_run_bot_burst(key, state))
+
+
+def _schedule_bot_burst(message: discord.Message):
+    key = (message.channel.id, message.author.id)
+    state = _BOT_BURSTS.get(key)
+    if state is None:
+        state = {
+            "task": None,
+            "messages": [],
+            "last": None,
+            "last_activity": 0.0,
+            "typing_until": 0.0,
+        }
+        _BOT_BURSTS[key] = state
+    state["messages"].append(message)
+    state["last"] = message
+    state["last_activity"] = asyncio.get_running_loop().time()
+    _restart_bot_burst_task(key, state)
+
+
+def _cancel_bot_bursts(channel_id: int):
+    for key, state in list(_BOT_BURSTS.items()):
+        if key[0] != channel_id:
+            continue
+        task = state.get("task")
+        if task is not None and not task.done():
+            task.cancel()
+        _BOT_BURSTS.pop(key, None)
+
+
+async def _run_bot_burst(key, state):
+    try:
+        loop = asyncio.get_running_loop()
+        while True:
+            target = max(
+                float(state.get("last_activity") or 0.0) + float(config.BOT_REPLY_DELAY),
+                float(state.get("typing_until") or 0.0),
+            )
+            wait = target - loop.time()
+            if wait <= 0:
+                break
+            await asyncio.sleep(wait)
+
+        if _BOT_BURSTS.get(key) is not state:
             return
-        user_text = content  # giữ nguyên, không lọc prefix
-    elif is_mention:
-        user_text = content  # giữ nguyên, không lọc mention
-    elif is_dm:
-        user_text = content
-    elif is_kei_in_content:
-        user_text = content
-    else:
-        if not await db.is_auto_channel(message.channel.id):
-            return
-        user_text = content
+        _BOT_BURSTS.pop(key, None)
 
+        messages = list(state.get("messages") or [])
+        parts = [(m.clean_content or "").strip() for m in messages]
+        parts = [p for p in parts if p]
+        if not parts:
+            return
+        last = messages[-1]
+        request = await _build_request(last, "\n".join(parts))
+        if request is None:
+            return
+        if key in _BOT_BURSTS:
+            return
+        _enqueue_request(last.channel, request)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("Lỗi xử lý burst bot channel=%s", key[0])
+
+
+async def _build_request(message: discord.Message, user_text: str):
     try:
         model_info = await get_model_for_user(message.author.id)
     except endpoint_profiles.ProfileStoreError as exc:
         await message.reply(str(exc))
-        return
+        return None
     extra_text, image_parts, audio_parts, video_parts = await process_attachments(
         message,
         allow_images=model_info.get("multimodal", model_info.get("image", True)),
@@ -294,29 +361,92 @@ async def on_message(message: discord.Message):
     )
     if extra_text:
         user_text = f"{user_text}\n\n{extra_text}".strip()
-
     if not user_text:
         user_text = "..."
-
-    # DM and explicitly marked Discord NSFW channels use the NSFW prompt path.
-    nsfw = message.guild is None or bool(getattr(message.channel, "nsfw", False))
+    is_dm = message.guild is None
+    nsfw = is_dm or bool(getattr(message.channel, "nsfw", False))
     affection_context = await affection.on_interaction(
         message.author.id, scope={"is_dm": is_dm}
     )
     reply_context = await _get_reply_context(message)
+    return {
+        "message": message,
+        "author": message.author,
+        "user_text": user_text,
+        "image_parts": image_parts,
+        "audio_parts": audio_parts,
+        "video_parts": video_parts,
+        "nsfw": nsfw,
+        "model_info": model_info,
+        "affection_context": affection_context,
+        "reply_context": reply_context,
+    }
 
-    _enqueue_request(
-        message.channel,
-        {
-            "message": message,
-            "author": message.author,
-            "user_text": user_text,
-            "image_parts": image_parts,
-            "audio_parts": audio_parts,
-            "video_parts": video_parts,
-            "nsfw": nsfw,
-            "model_info": model_info,
-            "affection_context": affection_context,
-            "reply_context": reply_context,
-        },
+
+@bot.event
+async def on_typing(channel, user, when):
+    if not getattr(user, "bot", False):
+        return
+    me = getattr(bot, "user", None)
+    if me and user.id == me.id:
+        return
+    key = (channel.id, user.id)
+    state = _BOT_BURSTS.get(key)
+    if state is None:
+        return
+    loop = asyncio.get_running_loop()
+    state["last_activity"] = loop.time()
+    state["typing_until"] = max(
+        float(state.get("typing_until") or 0.0),
+        loop.time() + float(config.BOT_TYPING_WINDOW),
     )
+    _restart_bot_burst_task(key, state)
+
+
+@bot.event
+async def on_message(message: discord.Message):
+    if message.author.id == bot.user.id:
+        return
+
+    content = message.clean_content.strip()
+    is_mention = bot.user in message.mentions
+    is_prefix = content.startswith(config.BOT_PREFIX)
+    is_dm = message.guild is None
+    is_reply_to_me = _is_reply_to_me(message)
+
+    # Bot và người đều dùng command như nhau.
+    if is_prefix:
+        cmd_text = content[len(config.BOT_PREFIX):].strip()
+        handled = await handle_command(message, cmd_text)
+        if handled:
+            return
+        # Command không hợp lệ của chính bot mình -> bỏ, không đem đi roleplay.
+        return
+
+    # Lệnh rõ ràng nhưng dành cho bot khác -> không roleplay, không giả vờ thi hành.
+    if content.startswith(("!", "/")):
+        return
+
+    if message.author.bot:
+        if content.startswith(("!", "/")):
+            return
+        if not (is_mention or is_reply_to_me or is_dm or await db.is_auto_channel(message.channel.id)):
+            return
+        if _is_bot_noise(message):
+            return
+        _schedule_bot_burst(message)
+        return
+
+    # Người thật ưu tiên: bỏ mọi burst bot đang chờ trong channel này.
+    _cancel_bot_bursts(message.channel.id)
+
+    if is_prefix or is_mention or is_dm:
+        user_text = content
+    else:
+        if not await db.is_auto_channel(message.channel.id):
+            return
+        user_text = content
+
+    request = await _build_request(message, user_text)
+    if request is not None:
+        _enqueue_request(message.channel, request)
