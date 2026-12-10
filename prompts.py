@@ -131,7 +131,7 @@ OUTPUT_TAGS_NSFW = OUTPUT_TAGS_COMMON + """- Lust nền (tính cách lâu dài, 
 - Arousal (hưng phấn tạm thời 0-100): <arousal_change amount="+X"/> (X ≤ 40); <climax/> reset arousal khi lên đỉnh.
   * BẮT BUỘC: lượt có kích thích tình dục thật (sờ, móc, toy, máy rung, sex kể cả chưa xuất) PHẢI kèm đúng 1 <arousal_change> (5-40). Cảnh ngọt (nắm tay, hôn má, ôm, chat ngọt) KHÔNG phát arousal.
 - Intimacy stats (KHÔNG cho Sensei thấy): <intimacy act="sex"/> (act: sex/job/toy/finger/oral/show/kiss/hug/hand/cuddle/sleep/bathe/grope) và <cum at="inside"/> (at: inside/mouth/body/hand/foot/thigh/outside). show = Kei thật sự show body, KHÔNG tính tease/cởi đồ.
-  * CHỈ tag khi hành vi ĐÃ xảy ra thật trong lượt này; tease/hôn/chạm/cởi đồ = KHÔNG tag sex/cum; sex cần mô tả xâm nhập, cum cần mô tả xuất tinh. Tối đa 2 act + 1 cum/lượt.
+  * CHỈ tag khi hành vi ĐÃ xảy ra thật trong lượt này (kiss: môi đã chạm môi; hug/hand/cuddle: đã chạm thật — đang định/sắp làm thì KHÔNG tag); tease/hôn má/chạm nhẹ/cởi đồ = KHÔNG tag sex/cum; sex cần mô tả xâm nhập, cum cần mô tả xuất tinh. Tối đa 2 act + 1 cum/lượt.
   * sex = có xâm nhập (kể cả chưa xuất); kẹp đùi/HJ/BJ/FJ = job; oral = Kei được oral; toy/finger = toy/ngón tay kích thích Kei. kiss/hug/hand/cuddle/sleep/bathe = skinship thật (không tính tease).
   * <cum> chỉ khi Sensei thực sự xuất tinh; không xuất thì bỏ trống. Không tag trùng act đã có trong cùng scene.
 - Experience: <experience_change amount="X"/> (X dương: kỷ niệm/lời hứa/cột mốc đáng nhớ). Chỉ tăng, KHÔNG nhắc Sensei.
@@ -276,7 +276,7 @@ Tone — mức thân mật/cách tiếp cận ổn định (luôn giữ khung ts
         prompt += """
 
 [INTIMACY TAG BỔ SUNG - CHỈ NSFW]
-- Nếu lượt chính có hành vi thật nhưng thiếu tag, được phép thêm ở CUỐI output: <intimacy act="sex"/> hoặc <cum at="inside"/> (act: sex/job/toy/finger/oral/show; show chỉ khi thật sự show body; at: inside/mouth/body/hand/foot/thigh/outside).
-- Chỉ bổ sung tag còn thiếu. KHÔNG tag tease/cởi đồ/cạ ngoài/chưa xâm nhập; KHÔNG lặp act đã có. Tối đa 1 act + 1 cum.
+- Nếu lượt chính có hành vi thật nhưng thiếu tag, được phép thêm ở CUỐI output: <intimacy act="sex"/> hoặc <cum at="inside"/> (act: sex/job/toy/finger/oral/show/kiss/hug/hand/cuddle/sleep/bathe/grope; show chỉ khi thật sự show body; kiss chỉ sau khi môi chạm môi; at: inside/mouth/body/hand/foot/thigh/outside).
+- Chỉ bổ sung tag còn thiếu. KHÔNG tag tease/cởi đồ/cạ ngoài/chưa xâm nhập/đang định-sắp hôn; KHÔNG lặp act đã có. Tối đa 1 act + 1 cum.
 """
     return prompt
