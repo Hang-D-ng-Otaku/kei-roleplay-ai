@@ -145,7 +145,9 @@ def validate_personalization_output(
     if re.search(r"</?(?:mood|wake)\b", guide_content, re.IGNORECASE):
         return None
 
-    if guide_content == "-":
+    if not guide_content and not wake_tags:
+        return None
+    if guide_content in ("", "-"):
         updated_guide = None
     else:
         updated_guide = validate_personalization_guide(

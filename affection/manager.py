@@ -570,7 +570,7 @@ class AffectionManager:
             lines.append("Just woke up: slightly drowsy, mention at most once.")
         if ctx.get("is_sleeping"):
             lines.append(
-                "ĐANG NGỦ: trả lời lơ mơ/nói mớ, câu ngắn, ngắt quãng; khi tỉnh thì xuất `<wake/>` ở cuối output."
+                "ĐANG NGỦ: nếu Sensei lay/gọi/chạm/đánh thức thì phải tỉnh dậy, trả lời lơ mơ bằng ít nhất 1 câu thoại và xuất `<wake/>` ở cuối; nếu không, trả lời lơ mơ/nói mớ, câu ngắn, ngắt quãng; BẮT BUỘC có ít nhất 1 câu thoại, KHÔNG chỉ tả hành động."
             )
 
         exp_value = ctx.get("experience_value", 0.0)
