@@ -125,14 +125,22 @@ class _ControlTagFilter:
 
 
 def _is_unsupported_media(error: Exception) -> bool:
-    """Lỗi API do backend không nhận loại nội dung (ví dụ ảnh), thường HTTP 415."""
+    """Lỗi API do backend không nhận/không bật xử lý media (ảnh/audio/video)."""
+    text = str(error).lower()
+    if (
+        "received multimodal data" in text
+        or "multimodal processing is not enabled" in text
+        or "enable-multimodal" in text
+        or "unsupported media type" in text
+    ):
+        return True
     status = getattr(error, "status_code", None) or getattr(error, "status", None)
     if status is not None:
         try:
             return int(status) == 415
         except (TypeError, ValueError):
             pass
-    return "unsupported media type" in str(error).lower()
+    return False
 
 
 def split_reasoning(raw_content: str, existing_reasoning: str | None = None):
@@ -471,6 +479,21 @@ async def call_model(
                     label=f"chat create author={author.id} model={create_kwargs['model']}",
                 )
             except Exception as e:
+                if has_media and not retried_no_images and _is_unsupported_media(e):
+                    retried_no_images = True
+                    has_media = False
+                    logger.warning(
+                        "Backend từ chối multimodal, thử lại chỉ văn bản cho author=%s channel=%s",
+                        author.id, channel.id,
+                    )
+                    messages = await build_messages_from_channel(
+                        channel, user_text, author, image_parts=None,
+                        audio_parts=None, video_parts=None, message_id=message_id,
+                        enable_nsfw=nsfw, affection_context=affection_context,
+                        reply_context=reply_context, allow_images=False,
+                        allow_audio=False, allow_video=False,
+                    )
+                    continue
                 profile_id = (model_info or {}).get("profile_id")
                 if profile_id and (
                     endpoint_profiles.is_retryable_provider_error(e)
@@ -548,6 +571,7 @@ async def call_model(
                     and _is_unsupported_media(exc)
                 ):
                     retried_no_images = True
+                    has_media = False
                     logger.warning(
                         "Backend không nhận media (ảnh/audio/video), thử lại chỉ văn bản cho author=%s channel=%s",
                         author.id, channel.id,
