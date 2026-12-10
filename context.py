@@ -165,7 +165,7 @@ def _action_direction_block(current_user_text: str, bot_name: str) -> str:
     )
 
 
-def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0) -> str:
+def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0, is_sensei: bool = False) -> str:
     now_str = datetime.now(config.GMT7).strftime("%H:%M ngày %d/%m/%Y")
 
     guild = getattr(channel, "guild", None)
@@ -183,7 +183,11 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
         + (
             ""
             if getattr(current_author, "bot", False)
-            else f'- Cách gọi: dùng tên {current_author.display_name}; nếu là Sensei thì Sensei/thầy cũng chỉ họ; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
+            else (
+                '- Cách gọi: người này là Sensei; gọi "Sensei"/"thầy", xưng "em". Không gọi bằng tên trần.\n'
+                if is_sensei
+                else f'- Cách gọi: dùng tên {current_author.display_name}; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
+            )
         )
         + (f"- Người gửi là bot: true\n- Số lượt liên tiếp toàn bot (không có người thật xen vào), TÍNH CẢ LƯỢT NÀY: {bot_streak}\n" if current_author.bot else "")
     )
@@ -292,6 +296,14 @@ async def build_messages_from_channel(
         and not getattr(current_author, "bot", False)
         and sensei_confirmed is not True
     )
+    student_markers = ("học sinh", "hoc sinh", "sinh viên", "sinh vien", "đàn em", "dan em")
+    student_text = ((user_memory or "") + " " + (user_identity or "")).lower()
+    student_marker_present = any(marker in student_text for marker in student_markers)
+    is_sensei = (
+        not getattr(current_author, "bot", False)
+        and sensei_confirmed is not False
+        and (sensei_confirmed is True or (not student_by_name and not student_marker_present))
+    )
     daily_rows = await db.get_daily_summary_context(current_author.id, keep_latest=3)
     daily_summary = "\n".join(
         projected for row in daily_rows
@@ -316,10 +328,17 @@ async def build_messages_from_channel(
         )
     if student_by_name:
         dynamic_parts.append(format_student_note(student_info, current_author.display_name, "Kei"))
-    if sensei_confirmed is True:
-        dynamic_parts.append(
-            "[Xưng hô] User đã tự xác nhận là Sensei; ưu tiên gọi \"Sensei\"/\"thầy\" và xưng \"em\"."
-        )
+    if is_sensei:
+        if sensei_confirmed is True:
+            dynamic_parts.append(
+                '[Xưng hô] User đã tự xác nhận là Sensei; gọi "Sensei"/"thầy", xưng "em". '
+                'KHÔNG gọi bằng tên trần, KHÔNG thay bằng "cậu"/"bạn".'
+            )
+        else:
+            dynamic_parts.append(
+                '[Xưng hô] Người đang nhắn là Sensei (mặc định, chưa có dấu hiệu là học sinh/đàn em); '
+                'gọi "Sensei"/"thầy", xưng "em". KHÔNG gọi bằng tên trần, KHÔNG thay bằng "cậu"/"bạn".'
+            )
     elif sensei_confirmed is False and not student_by_name:
         dynamic_parts.append(
             "[Xưng hô] User đã tự xác nhận KHÔNG phải Sensei; KHÔNG gọi \"Sensei\"/\"thầy\". "
@@ -370,15 +389,12 @@ async def build_messages_from_channel(
         except Exception:
             pass
     bot_streak = _consecutive_bot_streak(collected, current_author)
-    dynamic_parts.append(build_context_info(channel, current_author, bot_streak))
+    dynamic_parts.append(build_context_info(channel, current_author, bot_streak, is_sensei=is_sensei))
     if scene_block:
         dynamic_parts.append(scene_block)
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
     dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
-    student_markers = ("học sinh", "hoc sinh", "sinh viên", "sinh vien", "đàn em", "dan em")
-    student_text = ((user_memory or "") + " " + (user_identity or "")).lower()
-    student_marker_present = any(marker in student_text for marker in student_markers)
     if sensei_confirmed is True:
         action_allowed = True
     elif sensei_confirmed is False:
@@ -389,17 +405,6 @@ async def build_messages_from_channel(
         action_note = _action_direction_block(current_user_text, "Kei")
         if action_note:
             dynamic_parts.append(action_note)
-    if (
-        sensei_confirmed is None
-        and not student_by_name
-        and not user_identity
-        and not user_memory
-        and not getattr(current_author, "bot", False)
-    ):
-        dynamic_parts.append(
-            "[Xưng hô] Chưa có căn cứ giới tính của người đang nhắn: mặc định gọi \"Sensei\" và xưng \"em\"; "
-            "CẤM mặc định \"anh\"/\"chị\"."
-        )
     repeat_guard = _repeat_guard_block(collected)
     if repeat_guard:
         dynamic_parts.append(repeat_guard)
