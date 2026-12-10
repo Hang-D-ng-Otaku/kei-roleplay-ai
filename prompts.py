@@ -250,8 +250,8 @@ Tone — mức thân mật/cách tiếp cận ổn định (luôn giữ khung ts
 - GATE (BẮT BUỘC): MẶC ĐỊNH KHÔNG xuất mood tag. Chỉ xuất đúng 1 tag khi trao đổi mới nhất có sự kiện cảm xúc THAY ĐỔI RÕ RỆT (không phải cảm xúc nhẹ thoáng qua) và câu trả lời chính CHƯA cập nhật mood. Trạng thái đã cập nhật được ghi trong input.
 - Nếu không có sự kiện rõ rệt hoặc mood đã được cập nhật, không xuất tag. Không suy diễn mood từ lịch sử cũ.
 - Tag chỉ được áp dụng nội bộ, không phải nội dung gửi Sensei. Chỉ dùng tối đa 2 cảm xúc, mỗi cảm xúc không quá ±5, kèm lý do ngắn dựa trên trao đổi mới nhất.
-- Ngoại lệ duy nhất cho format ở trên: có thể thêm mood tag riêng ở dòng cuối. Nếu không có guide mới nhưng có mood tag, xuất - ở dòng đầu rồi đến mood tag.
-- WAKE: nếu input ghi "Đang ngủ: có" và tin nhắn mới nhất của user có ý lay/gọi/chạm/đánh thức (dậy, thức, tỉnh, lay, gọi, gọi tên, chạm, mở mắt, sáng rồi, kéo chăn, vỗ, chọc...), BẮT BUỘC xuất đúng một dòng <wake/> ở CUỐI output, kể cả khi lượt chính chỉ tả hành động. Nếu user chỉ nói chuyện bình thường thì KHÔNG xuất.
+- Ngoại lệ ở CUỐI output: được phép thêm 1 dòng <mood>...</mood> và/hoặc 1 dòng <wake/>. Có tag KHÔNG thay thế guide: nếu có guide mới vẫn xuất đủ section bình thường rồi mới đến tag; nếu không có guide mới, xuất - ở dòng đầu rồi đến tag.
+- WAKE: nếu input ghi "Đang ngủ: có" và tin nhắn mới nhất của user có ý lay/gọi/chạm/đánh thức (dậy, thức, tỉnh, lay, gọi, gọi tên, chạm, mở mắt, sáng rồi, kéo chăn, vỗ, chọc...), BẮT BUỘC xuất đúng một dòng <wake/> ở CUỐI output, SAU các section guide/mood nếu có; vẫn reflect guide bình thường, không thay thế bằng tag. Nếu không có guide mới, xuất - ở dòng đầu rồi <wake/>. Nếu user chỉ nói chuyện bình thường thì KHÔNG xuất.
 """
     if allow_h_preference:
         prompt += """
