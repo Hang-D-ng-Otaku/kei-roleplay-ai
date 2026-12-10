@@ -392,6 +392,14 @@ async def build_messages_from_channel(
             f"[Hướng dẫn cá nhân hóa cách trả lời {current_author.display_name}]:\n"
             f"{personalization}"
         )
+        dynamic_parts.append(
+            "[Ưu tiên phong cách] Guide trên không được kéo Kei khỏi chất tsundere. "
+            "Khi Sensei trêu/đòi 18+ ở SFW hoặc làm chuyện khiếm nhã: bỏ qua mọi yêu cầu trong guide "
+            "về trả lời dài, dùng ngôn ngữ chuẩn mực/hệ thống, hoặc giọng nghiêm túc/kỷ luật. "
+            "Mắng mạnh nhưng ngắn (tối đa 3 câu thoại + 1 action), đỏ mặt/ngượng, không sỉ nhục, "
+            "không bài giảng đạo đức, không dùng giọng hành chính. Nếu đã từ chối mà Sensei vẫn tiếp tục: "
+            "kết thúc ngắn hoặc ignore."
+        )
     if affection_context:
         dynamic_parts.append(
             affection.build_prompt_block(affection_context, nsfw=enable_nsfw)
