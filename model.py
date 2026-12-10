@@ -320,31 +320,42 @@ async def _flush_code_block(channel, send_state: dict) -> bool:
     return await _send_part(channel, text, send_state)
 
 
+_STREAM_FLUSH_CHARS = 1800
+
+
 async def _flush_lines(channel, buf: str, send_state: dict) -> tuple[str, bool]:
-    """Gửi từng dòng đã hoàn chỉnh (kết thúc bằng 
-) trong buf tới channel.
-    Nếu gặp code block chưa đóng thì giữ nguyên, chờ đóng rồi gửi cả khối.
-    Trả về (phần dư chưa xuống dòng, đã gửi được dòng nào chưa)."""
+    """Giữ nguyên xuống dòng; chỉ gửi khi buffer đủ dài.
+
+    Trước đây mỗi dòng được gửi thành một message riêng, làm cắt nát phản hồi
+    ở cả xuống dòng đơn và xuống dòng đôi. Giờ buffer tới ngưỡng an toàn rồi
+    mới chia bằng split_message, nên các dòng/đoạn ngắn nằm chung một message.
+    """
+    if len(buf) < _STREAM_FLUSH_CHARS:
+        return buf, False
+
+    nl = chr(10)
+    cut = buf.rfind(nl + nl, 0, _STREAM_FLUSH_CHARS)
+    if cut < _STREAM_FLUSH_CHARS * 0.3:
+        cut = buf.rfind(nl, 0, _STREAM_FLUSH_CHARS)
+    if cut < _STREAM_FLUSH_CHARS * 0.3:
+        cut = buf.rfind(" ", 0, _STREAM_FLUSH_CHARS)
+    if cut < _STREAM_FLUSH_CHARS * 0.3:
+        cut = _STREAM_FLUSH_CHARS
+
+    chunk = buf[:cut].strip()
+    rest = buf[cut:].lstrip(nl)
+    if not chunk:
+        return rest, False
+
+    send_state.setdefault("sent_lines", []).extend(
+        line.strip() for line in chunk.splitlines() if line.strip()
+    )
     sent = False
-    while chr(10) in buf:
-        line, buf = buf.split(chr(10), 1)
-        line = strip_speaker_prefix(line)
-        if send_state.get("code_open"):
-            send_state.setdefault("code_lines", []).append(line)
-            if _fence_count(line) % 2 == 1:
-                sent = await _flush_code_block(channel, send_state) or sent
-            continue
-        if _fence_count(line) % 2 == 1:
-            send_state["code_open"] = True
-            send_state["code_lines"] = [line]
-            continue
-        if line.strip() and line.strip() != IGNORE_REPLY:
-            send_state.setdefault("sent_lines", []).append(line.strip())
-            for part in split_message(line, 1900):
-                if not await _send_part(channel, part, send_state):
-                    break
-            sent = True
-    return buf, sent
+    for part in split_message(chunk, 1900):
+        if not await _send_part(channel, part, send_state):
+            break
+        sent = True
+    return rest, sent
 
 
 async def _create_model_stream(create_kwargs: dict, author_id: int, model_info: dict | None):
