@@ -400,6 +400,15 @@ MOOD_LABEL_DESC = {
 
 # ── Speedrun mode ──
 ACTION_STYLE_SETTING_KEY = "action_style"
+RESPONSE_LENGTH_SETTING_KEY = "response_length"
+MAX_OUTPUT_TOKENS_SETTING_KEY = "max_output_tokens"
+MAX_OUTPUT_TOKENS_MIN = 4096
+RESPONSE_LENGTH_PRESETS = {
+    "auto": "",
+    "short": "Chỉ 1 câu thoại (action tính riêng, tối đa 1 cụm); đi thẳng vào ý chính.",
+    "medium": "2-3 câu thoại (action tính riêng, tối đa 1-2 cụm); đủ ý, không lan man.",
+    "long": "4-6 câu thoại (action tính riêng, tối đa 2-3 cụm); chi tiết hơn nhưng vẫn gọn.",
+}
 SPEEDRUN_SETTING_KEY = "speedrun"
 SPEEDRUN_BONUS_APPLIED_KEY = "speedrun_bonus_applied"
 SPEEDRUN_BOND_START = 60.0

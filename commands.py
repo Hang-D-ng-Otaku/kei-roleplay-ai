@@ -18,7 +18,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (model; provider; outfit; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình (model; provider; outfit; độ dài; max token; NSFW: Lust/Độ dâm/Độ nứng; hành động)\n"
 )
 
 _MOOD_VI = {
@@ -539,6 +539,29 @@ class EndpointConfigView(discord.ui.View):
         self.stop()
 
 
+def _max_tokens_value(raw) -> int:
+    try:
+        value = int(raw) if raw else config.MAX_OUTPUT_TOKENS_DEFAULT
+    except (TypeError, ValueError):
+        value = config.MAX_OUTPUT_TOKENS_DEFAULT
+    return max(config.MAX_OUTPUT_TOKENS_MIN, min(value, config.MAX_OUTPUT_TOKENS_LIMIT))
+
+
+def _length_label(value: str) -> str:
+    value = (value or "auto").strip()
+    if value.startswith("custom:"):
+        text = value.split(":", 1)[1].strip()
+        if not text:
+            return "Theo memory"
+        return "Tùy chỉnh: " + (text[:40] + "..." if len(text) > 40 else text)
+    return {
+        "auto": "Theo memory",
+        "short": "Ngắn",
+        "medium": "Vừa",
+        "long": "Dài",
+    }.get(value, "Theo memory")
+
+
 async def _settings_state(user_id: int) -> dict:
     """Đọc trạng thái các toggle hiển thị (giá trị "0" = tắt, còn lại = bật)."""
 
@@ -552,6 +575,8 @@ async def _settings_state(user_id: int) -> dict:
         "show_arousal": await _on(config.SHOW_AROUSAL_SETTING_KEY),
         "show_nsfw_footer": await _on(config.SHOW_NSFW_FOOTER_SETTING_KEY),
         "action_style": await _on(config.ACTION_STYLE_SETTING_KEY),
+        "response_length": (await db.get_setting(user_id, config.RESPONSE_LENGTH_SETTING_KEY)) or "auto",
+        "max_output_tokens": _max_tokens_value(await db.get_setting(user_id, config.MAX_OUTPUT_TOKENS_SETTING_KEY)),
     }
 
 
@@ -621,7 +646,11 @@ class ConfigView(discord.ui.View):
         embed.add_field(name="NSFW", value=nsfw_summary, inline=False)
         embed.add_field(
             name="Khác",
-            value=f"✍️ Mô tả hành động: {_onoff(bool(self.settings.get('action_style')))}",
+            value=(
+                f"📏 Độ dài: {_length_label(self.settings.get('response_length', 'auto'))}" + chr(10) +
+                f"🔢 Max token: {self.settings.get('max_output_tokens', config.MAX_OUTPUT_TOKENS_DEFAULT)}" + chr(10) +
+                f"✍️ Mô tả hành động: {_onoff(bool(self.settings.get('action_style')))}"
+            ),
             inline=False,
         )
         embed.set_footer(text="Bảng riêng của bạn · chỉ áp dụng cho bạn")
@@ -686,12 +715,202 @@ class ConfigView(discord.ui.View):
         self._sync_action_button()
         await interaction.response.edit_message(embed=self.render_embed(), view=self)
 
+    @discord.ui.button(label="📏 Độ dài", style=discord.ButtonStyle.secondary, row=2)
+    async def open_length(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = LengthConfigView(self.owner_id, self.settings, back_view=self)
+        view.message = interaction.message
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="🔢 Max token", style=discord.ButtonStyle.secondary, row=2)
+    async def open_max_tokens(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = MaxTokenConfigView(self.owner_id, self.settings, back_view=self)
+        view.message = interaction.message
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
     @discord.ui.button(label="Đóng", style=discord.ButtonStyle.secondary, row=1)
     async def close_panel(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.edit_message(
             content="Đã đóng bảng cấu hình.", embed=None, view=None
         )
         self.stop()
+
+
+
+class LengthCustomModal(discord.ui.Modal, title="Độ dài phản hồi tùy chỉnh"):
+    def __init__(self, owner_id: int, length_view: "LengthConfigView"):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.length_view = length_view
+        self.value = discord.ui.TextInput(
+            label="Yêu cầu độ dài",
+            placeholder="VD: 3 câu thoại, tối đa 2 action; ngắn gọn...",
+            max_length=200,
+            required=False,
+            style=discord.TextStyle.paragraph,
+        )
+        self.add_item(self.value)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        text = (self.value.value or "").strip()
+        value = f"custom:{text}" if text else "auto"
+        await db.set_setting(self.owner_id, config.RESPONSE_LENGTH_SETTING_KEY, value)
+        self.length_view.settings["response_length"] = value
+        await interaction.response.defer()
+        if self.length_view.message:
+            await self.length_view.message.edit(embed=self.length_view.render_embed(), view=self.length_view)
+
+
+class LengthConfigView(discord.ui.View):
+    def __init__(self, owner_id: int, settings: dict, back_view=None):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.settings = dict(settings)
+        self.back_view = back_view
+        self.message = None
+
+    def render_embed(self) -> discord.Embed:
+        current = self.settings.get("response_length", "auto")
+        embed = discord.Embed(
+            title="📏 Độ dài phản hồi",
+            description="Chọn độ dài cho các lượt tiếp theo. Action tính riêng, không tính vào số câu thoại.",
+            colour=discord.Colour.blurple(),
+        )
+        embed.add_field(name="Hiện tại", value=_length_label(current), inline=False)
+        if current.startswith("custom:"):
+            text = current.split(":", 1)[1].strip()
+            if text:
+                embed.add_field(name="Tùy chỉnh", value=text[:200], inline=False)
+        embed.set_footer(text="Chỉ áp dụng cho bạn")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Bảng này không phải của bạn.", ephemeral=True)
+            return False
+        return True
+
+    async def _set(self, interaction: discord.Interaction, value: str):
+        await db.set_setting(self.owner_id, config.RESPONSE_LENGTH_SETTING_KEY, value)
+        self.settings["response_length"] = value
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    @discord.ui.button(label="Theo memory", style=discord.ButtonStyle.secondary, row=0)
+    async def set_auto(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "auto")
+
+    @discord.ui.button(label="Ngắn", style=discord.ButtonStyle.secondary, row=0)
+    async def set_short(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "short")
+
+    @discord.ui.button(label="Vừa", style=discord.ButtonStyle.secondary, row=0)
+    async def set_medium(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "medium")
+
+    @discord.ui.button(label="Dài", style=discord.ButtonStyle.secondary, row=0)
+    async def set_long(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "long")
+
+    @discord.ui.button(label="Tùy chỉnh", style=discord.ButtonStyle.primary, row=1)
+    async def set_custom(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.message = interaction.message
+        await interaction.response.send_modal(LengthCustomModal(self.owner_id, self))
+
+    @discord.ui.button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.back_view:
+            self.back_view.settings = await _settings_state(self.owner_id)
+            await interaction.response.edit_message(embed=self.back_view.render_embed(), view=self.back_view)
+        else:
+            await interaction.response.defer()
+
+
+class MaxTokenCustomModal(discord.ui.Modal, title="Max output token"):
+    def __init__(self, owner_id: int, token_view: "MaxTokenConfigView"):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.token_view = token_view
+        self.value = discord.ui.TextInput(
+            label="Số token (4096-16384)",
+            placeholder="8192",
+            max_length=5,
+            required=True,
+        )
+        self.add_item(self.value)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            value = int((self.value.value or "").strip())
+        except (TypeError, ValueError):
+            await interaction.response.send_message("Số token không hợp lệ.", ephemeral=True)
+            return
+        value = max(config.MAX_OUTPUT_TOKENS_MIN, min(value, config.MAX_OUTPUT_TOKENS_LIMIT))
+        await db.set_setting(self.owner_id, config.MAX_OUTPUT_TOKENS_SETTING_KEY, str(value))
+        self.token_view.settings["max_output_tokens"] = value
+        await interaction.response.defer()
+        if self.token_view.message:
+            await self.token_view.message.edit(embed=self.token_view.render_embed(), view=self.token_view)
+
+
+class MaxTokenConfigView(discord.ui.View):
+    def __init__(self, owner_id: int, settings: dict, back_view=None):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.settings = dict(settings)
+        self.back_view = back_view
+        self.message = None
+
+    def render_embed(self) -> discord.Embed:
+        current = _max_tokens_value(self.settings.get("max_output_tokens"))
+        embed = discord.Embed(
+            title="🔢 Max output token",
+            description="Giới hạn token đầu ra cho mỗi lượt. Token quá thấp có thể bị reasoning ăn hết và trả lời rỗng.",
+            colour=discord.Colour.blurple(),
+        )
+        embed.add_field(name="Hiện tại", value=f"{current} tokens", inline=False)
+        embed.add_field(name="Khuyến nghị", value="8192. Tối thiểu 4096, tối đa 16384.", inline=False)
+        embed.set_footer(text="Chỉ áp dụng cho bạn")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Bảng này không phải của bạn.", ephemeral=True)
+            return False
+        return True
+
+    async def _set(self, interaction: discord.Interaction, value: int):
+        value = max(config.MAX_OUTPUT_TOKENS_MIN, min(int(value), config.MAX_OUTPUT_TOKENS_LIMIT))
+        await db.set_setting(self.owner_id, config.MAX_OUTPUT_TOKENS_SETTING_KEY, str(value))
+        self.settings["max_output_tokens"] = value
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    @discord.ui.button(label="4096", style=discord.ButtonStyle.secondary, row=0)
+    async def set_4096(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, 4096)
+
+    @discord.ui.button(label="8192", style=discord.ButtonStyle.secondary, row=0)
+    async def set_8192(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, 8192)
+
+    @discord.ui.button(label="12288", style=discord.ButtonStyle.secondary, row=0)
+    async def set_12288(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, 12288)
+
+    @discord.ui.button(label="16384", style=discord.ButtonStyle.secondary, row=0)
+    async def set_16384(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, 16384)
+
+    @discord.ui.button(label="Tùy chỉnh", style=discord.ButtonStyle.primary, row=1)
+    async def set_custom(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.message = interaction.message
+        await interaction.response.send_modal(MaxTokenCustomModal(self.owner_id, self))
+
+    @discord.ui.button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.back_view:
+            self.back_view.settings = await _settings_state(self.owner_id)
+            await interaction.response.edit_message(embed=self.back_view.render_embed(), view=self.back_view)
+        else:
+            await interaction.response.defer()
 
 
 class NsfwConfigView(discord.ui.View):
@@ -937,6 +1156,7 @@ class IdentityView(discord.ui.View):
 
 async def _forget_user_data(user_id: int) -> None:
     await db.clear_memory(user_id)
+    await db.clear_user_settings(user_id)
     await db.clear_personalization(user_id)
     await db.clear_identity(user_id)
     await db.clear_global_history(user_id)

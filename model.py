@@ -1,6 +1,7 @@
 import io
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import discord
@@ -456,7 +457,17 @@ async def call_model(
 
     try:
         use_tools = bool((model_info or {}).get("tool", True))
-        max_output_tokens = config.MAX_OUTPUT_TOKENS_DEFAULT
+        raw_max_output = await db.get_setting(author.id, config.MAX_OUTPUT_TOKENS_SETTING_KEY)
+        try:
+            configured_max = int(raw_max_output) if raw_max_output else 0
+        except (TypeError, ValueError):
+            configured_max = 0
+        if configured_max:
+            max_output_cap = max(config.MAX_OUTPUT_TOKENS_MIN, min(configured_max, config.MAX_OUTPUT_TOKENS_LIMIT))
+            max_output_tokens = max_output_cap
+        else:
+            max_output_cap = config.MAX_OUTPUT_TOKENS_LIMIT
+            max_output_tokens = config.MAX_OUTPUT_TOKENS_DEFAULT
         call_model._retry_count = 0
         #log prompt
         for iteration in range(config.MAX_TOOL_ITER):
@@ -721,12 +732,12 @@ async def call_model(
 
                 # Auto-retry nếu chỉ có control tags (kết quả chỉ là "...")
                 mood_already_applied = bool(_stats.get("mood") or _stats.get("shocked"))
-                if final_reply == "..." and max_output_tokens < config.MAX_OUTPUT_TOKENS_LIMIT:
+                if final_reply == "..." and max_output_tokens < max_output_cap:
                     retry_count = getattr(call_model, "_retry_count", 0)
                     if retry_count < 2:
                         call_model._retry_count = retry_count + 1
                         old_max = max_output_tokens
-                        max_output_tokens = min(max_output_tokens * 2, config.MAX_OUTPUT_TOKENS_LIMIT)
+                        max_output_tokens = min(max_output_tokens * 2, max_output_cap)
                         logger.warning(
                             "Model chỉ trả control tags (reply='...'), retry %d/2 với max_tokens=%d (từ %d)",
                             call_model._retry_count, max_output_tokens, old_max
@@ -870,7 +881,7 @@ async def call_model(
                     except (TypeError, ValueError):
                         requested_tokens = 0
                     if requested_tokens > max_output_tokens:
-                        max_output_tokens = min(requested_tokens, config.MAX_OUTPUT_TOKENS_LIMIT)
+                        max_output_tokens = min(requested_tokens, max_output_cap)
                         logger.info("Model chủ động tăng max_tokens lên %d", max_output_tokens)
                     else:
                         logger.info(

@@ -1356,6 +1356,12 @@ class Database:
             )
             await db.commit()
 
+    async def clear_user_settings(self, user_id: int):
+        """Clear all per-user settings (dùng cho !forget)."""
+        async with aiosqlite.connect(self.path) as db:
+            await db.execute("DELETE FROM user_settings WHERE user_id = ?", (user_id,))
+            await db.commit()
+
     # Channel settings (scene, v.v.)
     async def get_channel_setting(self, channel_id: int, key: str) -> str | None:
         """Get a single channel setting value, or None if not set."""

@@ -372,10 +372,27 @@ async def build_messages_from_channel(
         default_outfit_block = await outfits.build_prompt_block(current_author.id)
         if default_outfit_block:
             dynamic_parts.append(default_outfit_block)
+    response_length = (await db.get_setting(current_author.id, config.RESPONSE_LENGTH_SETTING_KEY) or "auto").strip()
+    if response_length.startswith("custom:"):
+        length_instruction = response_length.split(":", 1)[1].strip()
+    elif response_length in config.RESPONSE_LENGTH_PRESETS:
+        length_instruction = config.RESPONSE_LENGTH_PRESETS[response_length]
+    else:
+        length_instruction = ""
+    if length_instruction:
+        dynamic_parts.append(
+            f"[Độ dài phản hồi] {length_instruction}" + chr(10) +
+            "Ưu tiên mục này hơn Pacing/memory nếu có xung đột."
+        )
     if await db.get_setting(current_author.id, config.ACTION_STYLE_SETTING_KEY) != "0":
         dynamic_parts.append(
             "[Hành động] Tả hành động ngắn trong *...* (tối đa 1 cụm/câu), thoại để ngoài dấu sao. "
             "Miệng bận (hôn/ngậm/bị bịt) thì thoại méo/đứt chữ ('mmph...', 'ưm...'), không nói câu hoàn chỉnh."
+        )
+    else:
+        dynamic_parts.append(
+            "[Hành động] TẮT — KHÔNG dùng *...* hoặc mô tả hành động; chỉ viết lời thoại. "
+            "Bỏ qua mọi hướng dẫn định dạng action ở trên."
         )
     if reply_context:
         dynamic_parts.append(f"(Replying to {reply_context})")
