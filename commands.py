@@ -18,7 +18,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, độ dài/max token output, NSFW, hành động\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, độ dài/max token output, nội dung 18+, hành động\n"
 )
 
 _MOOD_VI = {
@@ -658,16 +658,16 @@ class ConfigView(discord.ui.View):
         if self.settings.get("nsfw_master"):
             nsfw_line = " · ".join(
                 (
-                    f"🔥 Lust nền: {_onoff(bool(self.settings.get('show_lust_level')))}",
-                    f"💦 Độ dâm: {_onoff(bool(self.settings.get('lust_bar')))}",
-                    f"💗 Độ nứng: {_onoff(bool(self.settings.get('show_arousal')))}",
-                    f"🧾 Footer: {_onoff(bool(self.settings.get('show_nsfw_footer')))}",
+                    f"🔥 Mức ham muốn: {_onoff(bool(self.settings.get('show_lust_level')))}",
+                    f"💦 Thanh độ dâm: {_onoff(bool(self.settings.get('lust_bar')))}",
+                    f"💗 Độ kích thích: {_onoff(bool(self.settings.get('show_arousal')))}",
+                    f"🧾 Dòng trạng thái: {_onoff(bool(self.settings.get('show_nsfw_footer')))}",
                 )
             )
-            nsfw_summary = f"🟢 BẬT — các mục NSFW sẽ hiện.\n{nsfw_line}"
+            nsfw_summary = f"🟢 BẬT — các mục nội dung 18+ sẽ hiện.\n{nsfw_line}"
         else:
-            nsfw_summary = "🔴 TẮT — đang ẩn toàn bộ mục NSFW."
-        embed.add_field(name="🔞 Hiển thị NSFW", value=nsfw_summary, inline=False)
+            nsfw_summary = "🔴 TẮT — đang ẩn toàn bộ nội dung 18+."
+        embed.add_field(name="🔞 Nội dung 18+", value=nsfw_summary, inline=False)
         length_value = self.settings.get('response_length', 'auto')
         max_tokens_value = self.settings.get('max_output_tokens', config.MAX_OUTPUT_TOKENS_DEFAULT)
         action_on = bool(self.settings.get('action_style'))
@@ -966,10 +966,10 @@ class NsfwConfigView(discord.ui.View):
     """Bảng con: bật/tắt hiển thị các mục NSFW (không đụng dữ liệu/logic AI)."""
 
     _GRANULAR = (
-        ("show_lust_level", "🔥 Lust nền"),
-        ("lust_bar", "💦 Độ dâm"),
-        ("show_arousal", "💗 Độ nứng"),
-        ("show_nsfw_footer", "🧾 Footer"),
+        ("show_lust_level", "🔥 Mức ham muốn", "mức ham muốn của bot"),
+        ("lust_bar", "💦 Thanh độ dâm", "thanh độ dâm"),
+        ("show_arousal", "💗 Độ kích thích", "mức kích thích"),
+        ("show_nsfw_footer", "🧾 Dòng trạng thái", "dòng cảm xúc NSFW cuối tin nhắn"),
     )
 
     def __init__(self, owner_id: int, profiles: list[dict], current_info: dict | None, settings: dict):
@@ -983,11 +983,11 @@ class NsfwConfigView(discord.ui.View):
     def _sync_buttons(self):
         master = bool(self.settings.get("nsfw_master"))
         master_button = self.toggle_nsfw_master
-        master_button.label = f"🔞 NSFW tổng: {'BẬT' if master else 'TẮT'}"
+        master_button.label = f"🔞 Nội dung 18+: {'BẬT' if master else 'TẮT'}"
         master_button.style = (
             discord.ButtonStyle.success if master else discord.ButtonStyle.secondary
         )
-        labels = dict(self._GRANULAR)
+        labels = {name: label for name, label, _ in self._GRANULAR}
         for name, button in (
             ("show_lust_level", self.toggle_lust_level),
             ("lust_bar", self.toggle_lust_bar),
@@ -1003,25 +1003,29 @@ class NsfwConfigView(discord.ui.View):
 
     def render_embed(self) -> discord.Embed:
         embed = discord.Embed(
-            title="🔞 Cấu hình NSFW",
-            description="Chỉ ẩn hiển thị, không xoá dữ liệu hay tắt logic AI.",
+            title="🔞 Cấu hình nội dung 18+",
+            description="Bật/tắt các phần nội dung người lớn mà bạn muốn thấy. Chỉ thay đổi hiển thị, không xoá dữ liệu hay đổi cách AI trả lời.",
             colour=discord.Colour.red(),
         )
         master = bool(self.settings.get("nsfw_master"))
         embed.add_field(
-            name="Tổng",
+            name="Bật/tắt tất cả",
             value=(
-                "🟢 BẬT — các mục dưới hoạt động."
+                "🟢 BẬT — các mục bên dưới có thể chỉnh."
                 if master
-                else "🔴 TẮT — đang ẩn toàn bộ mục NSFW bên dưới."
+                else "🔴 TẮT — đang ẩn toàn bộ nội dung 18+."
             ),
             inline=False,
         )
-        lines = [
-            f"{label}: {_onoff(bool(self.settings.get(name)))}"
-            for name, label in self._GRANULAR
-        ]
-        embed.add_field(name="Hiển thị thân mật", value="\n".join(lines), inline=False)
+        if master:
+            lines = [
+                f"{label}: {_onoff(bool(self.settings.get(name)))}"
+                + ("" if self.settings.get(name) else f" — bật để hiện {desc}")
+                for name, label, desc in self._GRANULAR
+            ]
+        else:
+            lines = ["Đang tắt toàn bộ. Bật lại ở trên nếu muốn chỉnh từng mục."]
+        embed.add_field(name="Các mục hiển thị", value="\n".join(lines), inline=False)
         embed.set_footer(text="Bảng riêng của bạn · chỉ áp dụng cho bạn")
         return embed
 
@@ -1043,23 +1047,23 @@ class NsfwConfigView(discord.ui.View):
         self._sync_buttons()
         await interaction.response.edit_message(embed=self.render_embed(), view=self)
 
-    @discord.ui.button(label="🔞 NSFW tổng: BẬT", style=discord.ButtonStyle.success, row=0)
+    @discord.ui.button(label="🔞 Nội dung 18+: BẬT", style=discord.ButtonStyle.success, row=0)
     async def toggle_nsfw_master(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._toggle(interaction, "nsfw_master")
 
-    @discord.ui.button(label="🔥 Lust nền: BẬT", style=discord.ButtonStyle.success, row=0)
+    @discord.ui.button(label="🔥 Mức ham muốn: BẬT", style=discord.ButtonStyle.success, row=0)
     async def toggle_lust_level(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._toggle(interaction, "show_lust_level")
 
-    @discord.ui.button(label="💦 Độ dâm: BẬT", style=discord.ButtonStyle.success, row=0)
+    @discord.ui.button(label="💦 Thanh độ dâm: BẬT", style=discord.ButtonStyle.success, row=0)
     async def toggle_lust_bar(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._toggle(interaction, "lust_bar")
 
-    @discord.ui.button(label="💗 Độ nứng: BẬT", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="💗 Độ kích thích: BẬT", style=discord.ButtonStyle.success, row=1)
     async def toggle_arousal(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._toggle(interaction, "show_arousal")
 
-    @discord.ui.button(label="🧾 Footer: BẬT", style=discord.ButtonStyle.success, row=1)
+    @discord.ui.button(label="🧾 Dòng trạng thái: BẬT", style=discord.ButtonStyle.success, row=1)
     async def toggle_footer(self, interaction: discord.Interaction, button: discord.ui.Button):
         await self._toggle(interaction, "show_nsfw_footer")
 
