@@ -85,7 +85,7 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} removechannel` - Tắt auto-respond cho kênh hiện tại
 `{config.BOT_PREFIX} remember <nội dung>` - Nhờ Kei ghi nhớ điều gì đó về bạn
 `{config.BOT_PREFIX} identity` - Đặt/sửa identity (mô tả bản thân/nhân vật) luôn được nạp vào context
-`{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn
+`{config.BOT_PREFIX} forget` - Xoá toàn bộ ghi nhớ về bạn (xác nhận bằng modal)
 `{config.BOT_PREFIX} reasoning` - Xem reasoning gần nhất mà model đã suy nghĩ ở kênh này (nếu model có hỗ trợ)
 `{config.BOT_PREFIX} affection` - Xem mood, bond, lust, experience và quan hệ đặc biệt hiện tại
 `{config.BOT_PREFIX} stats` - Xem thống kê thân mật (mọi nơi, có nút tóm tắt)
@@ -935,6 +935,110 @@ class IdentityView(discord.ui.View):
 
 
 
+async def _forget_user_data(user_id: int) -> None:
+    await db.clear_memory(user_id)
+    await db.clear_personalization(user_id)
+    await db.clear_identity(user_id)
+    await db.clear_global_history(user_id)
+    await memories.forget(user_id)
+    from affection import bond, special
+    await bond.clear_bond(user_id)
+    special.invalidate(user_id)
+
+
+class ForgetConfirmModal(discord.ui.Modal, title="Xác nhận xóa toàn bộ dữ liệu"):
+    def __init__(self, owner_id: int, expected_username: str, confirm_view: "ForgetConfirmView"):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.expected_username = expected_username
+        self.confirm_view = confirm_view
+        self.username_input = discord.ui.TextInput(
+            label="Nhập chính xác username của bạn",
+            placeholder=expected_username[:100],
+            max_length=100,
+            required=True,
+        )
+        self.phrase_input = discord.ui.TextInput(
+            label='Nhập cụm "XOA" để xác nhận',
+            placeholder="XOA",
+            max_length=10,
+            required=True,
+        )
+        self.add_item(self.username_input)
+        self.add_item(self.phrase_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Modal này không phải của bạn.", ephemeral=True
+            )
+            return
+        username = str(self.username_input.value or "").strip()
+        phrase = str(self.phrase_input.value or "").strip()
+        if username != self.expected_username:
+            await interaction.response.send_message(
+                "Username không khớp. Phải nhập chính xác, phân biệt hoa thường.",
+                ephemeral=True,
+            )
+            return
+        if phrase.upper() != "XOA":
+            await interaction.response.send_message(
+                'Cụm xác nhận phải là "XOA".', ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            await _forget_user_data(self.owner_id)
+        except Exception:
+            logger.exception("Không xóa được dữ liệu của user=%s", self.owner_id)
+            await interaction.followup.send(
+                "Xóa dữ liệu không thành công. Thử lại sau nha.", ephemeral=True
+            )
+            return
+        self.confirm_view.stop()
+        if self.confirm_view.message is not None:
+            try:
+                await self.confirm_view.message.edit(
+                    content="Đã xóa toàn bộ dữ liệu của Sensei. Coi như mới quen lại từ đầu.",
+                    view=None,
+                )
+            except discord.HTTPException:
+                pass
+        await interaction.followup.send(
+            "Đã xóa toàn bộ memory, personalization, identity, lịch sử chat và bond.",
+            ephemeral=True,
+        )
+
+
+class ForgetConfirmView(discord.ui.View):
+    def __init__(self, owner_id: int, expected_username: str):
+        super().__init__(timeout=120)
+        self.owner_id = int(owner_id)
+        self.expected_username = expected_username
+        self.message = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message(
+                "Bảng xác nhận này không phải của bạn.", ephemeral=True
+            )
+            return False
+        return True
+
+    @discord.ui.button(label="Tôi hiểu, xác nhận xóa", style=discord.ButtonStyle.danger)
+    async def open_modal(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(
+            ForgetConfirmModal(self.owner_id, self.expected_username, self)
+        )
+
+    @discord.ui.button(label="Hủy", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.edit_message(
+            content="Đã hủy. Không xóa dữ liệu nào.", view=None
+        )
+        self.stop()
+
+
 _INTIMACY_ACT_ORDER = ("sex", "job", "toy", "finger", "oral")
 
 
@@ -1317,15 +1421,12 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "forget":
-        await db.clear_memory(message.author.id)
-        await db.clear_personalization(message.author.id)
-        await db.clear_identity(message.author.id)
-        await db.clear_global_history(message.author.id)
-        await memories.forget(message.author.id)
-        from affection import bond, special
-        await bond.clear_bond(message.author.id)
-        special.invalidate(message.author.id)
-        await message.channel.send("Xoá sạch ghi nhớ về Sensei rồi đó, coi như tụi mình mới quen lại từ đầu ha~")
+        username = getattr(message.author, "name", None) or str(message.author)
+        view = ForgetConfirmView(message.author.id, username)
+        view.message = await message.channel.send(
+            f"⚠️ **Xóa toàn bộ dữ liệu của bạn?** Việc này xóa memory, personalization, identity, lịch sử chat, bond và quan hệ đặc biệt; không thể hoàn tác. Bấm nút bên dưới, rồi nhập chính xác username **{username}** và cụm **XOA** để xác nhận.",
+            view=view,
+        )
         return True
 
     if lowered == "reasoning":
