@@ -181,8 +181,14 @@ def _match(display_name: str, cache: dict):
                 return best[1], "en"
 
     if jp:
+        # Tên Nhật phải khớp chính xác trước; chỉ cho phép khớp chuỗi con
+        # với tên đủ dài để tránh nhầm tên ngắn (vd. "ラナ" nằm trong
+        # "ダンテカスラナ").
         for key, sid in jp_index:
-            if len(key) >= 2 and key in jp:
+            if key == jp:
+                return sid, "jp"
+        for key, sid in jp_index:
+            if len(key) >= 4 and key in jp:
                 return sid, "jp"
     return None, None
 
