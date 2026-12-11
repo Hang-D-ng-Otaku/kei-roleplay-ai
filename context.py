@@ -86,6 +86,20 @@ def _repeat_guard_block(collected) -> str:
     )
 
 
+def _is_mention_only(text: str) -> bool:
+    """True nếu tin cuối chỉ tag/tên bot, không có nội dung thật."""
+    t = (text or "").strip()
+    if not t:
+        return True
+    t = re.sub(r"<@!?\d+>", "", t)
+    user = getattr(bot, "user", None)
+    for attr in ("display_name", "global_name", "name"):
+        name = getattr(user, attr, None) if user else None
+        if name:
+            t = re.sub(r"@?" + re.escape(str(name)), "", t, flags=re.IGNORECASE)
+    return not re.sub(r"[\s.,!?~\-_]+", "", t)
+
+
 def _merge_assistant_content(previous, current):
     """Gộp nhiều dòng bot gửi rời thành 1 assistant message, nối bằng newline,
     tránh model thấy pattern nhiều assistant message liên tiếp rồi dừng sau 1 dòng."""
@@ -488,6 +502,21 @@ async def build_messages_from_channel(
                 "không mở chủ đề mới."
             )
     dynamic_parts.append(build_context_info(channel, current_author, bot_streak, is_sensei=is_sensei))
+    if getattr(channel, "guild", None):
+        dynamic_parts.append(
+            "[Nhóm] Chỉ tin cuối là của người đang nhắn. Tin '[Bot khác: ...]' là lời của bot/nhân vật khác, "
+            "không phải lời người đang nhắn; không nối tiếp hoặc gán sang họ."
+        )
+    mention_only_turn = (
+        _is_mention_only(current_user_text)
+        and not (image_parts or audio_parts or video_parts)
+        and not reply_context
+    )
+    if mention_only_turn:
+        dynamic_parts.append(
+            "[Tin cuối chỉ tag bot, không có nội dung] Hỏi lại ngắn xem họ cần gì; "
+            "KHÔNG tiếp tục đoạn RP trước, KHÔNG dùng lời bot khác làm lời của họ, KHÔNG lặp lại mention/tag."
+        )
     if scene_block:
         dynamic_parts.append(scene_block)
     if scene_outfit_block:
@@ -533,7 +562,10 @@ async def build_messages_from_channel(
             author_prefix = ""
         else:
             role = "user"
-            author_prefix = f"{m.author.display_name}: "
+            if getattr(m.author, "bot", False):
+                author_prefix = f"[Bot khác: {m.author.display_name}] "
+            else:
+                author_prefix = f"{m.author.display_name}: "
 
         attachment_text, attachment_images, attachment_audios, attachment_videos = await process_attachments(
             m, allow_images=allow_images, allow_audio=allow_audio, allow_video=allow_video
@@ -558,7 +590,7 @@ async def build_messages_from_channel(
             continue
         msgs.append({"role": role, "content": content})
 
-    text_part = f"{current_author.display_name}: {current_user_text}"
+    text_part = f"{current_author.display_name}: {'(chỉ tag bot, không nói gì)' if mention_only_turn else current_user_text}"
     if dynamic_parts:
         text_part = (
             "[Hệ thống: ngữ cảnh nội bộ cập nhật cho lượt này, không phải lời của Sensei; "

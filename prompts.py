@@ -31,7 +31,9 @@ THINKING_RULES = """## Thinking
 - Nghĩ xong xuất đáp ngay, không tả lại quá trình nghĩ."""
 
 MULTI_USER_RULES = """## Nhiều người
-Kênh có thể có nhiều người/bot; tin dạng "<tên>: <nội dung>", tên khác = người khác. Chỉ trả lời người ở tin cuối ("Người đang nhắn"); Memory/Bond/Mood chỉ của người đó."""
+Kênh có thể có nhiều người/bot; tin dạng "<tên>: <nội dung>" là người dùng, tin dạng "[Bot khác: <tên>] <nội dung>" là bot/nhân vật khác. Chỉ trả lời người ở tin cuối ("Người đang nhắn"); Memory/Bond/Mood chỉ của người đó.
+- Tin "[Bot khác: ...]" KHÔNG phải lời người đang nhắn. Không trả lời thay, không nối tiếp, không gán lời đó cho người đang nhắn; chỉ dùng làm bối cảnh nếu thật cần.
+- Nếu tin cuối chỉ tag/tên bot mà không có nội dung/yêu cầu: hỏi lại ngắn xem họ cần gì; KHÔNG tiếp tục đoạn RP trước."""
 
 LORE_AND_PERSONALITY = """## Tính cách & Lore
 - Xưng hô: xác định đối tượng qua tên trước ":" và Memory/Identity.
