@@ -589,7 +589,7 @@ class OutfitView(discord.ui.View):
         b.callback = self._ai
         self.add_item(b)
         if back_view is not None:
-            b = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary, row=3)
+            b = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary, row=2)
             b.callback = self._back_to_config
             self.add_item(b)
     async def _refresh_view(self, it):
@@ -619,7 +619,8 @@ class OutfitView(discord.ui.View):
         if not await _owner_ok(it, self.uid): return
         await reset(self.uid); await self._refresh_view(it)
     async def _close(self, it):
-        if await _owner_ok(it, self.uid): await it.response.edit_message(view=None)
+        if await _owner_ok(it, self.uid):
+            await it.response.edit_message(content="Đã đóng tủ đồ.", embed=None, view=None)
 
 async def send_panel(message):
     s = await get_state(message.author.id); v = OutfitView(message.author.id, s)
