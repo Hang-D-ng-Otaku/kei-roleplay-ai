@@ -15,6 +15,7 @@ except Exception:
 
 
 CACHE_TTL = 86400
+INDEX_VERSION = 2
 CACHE_PATH = Path("logs/schale_students_cache.json")
 _HEADERS = {"User-Agent": "Mozilla/5.0"}
 
@@ -51,15 +52,29 @@ def _fetch_region(region: str) -> dict:
 def _build_indexes(records: dict):
     latin_index = []
     jp_index = []
+    latin_fields = (
+        ("full_en", "full"),
+        ("personal_en", "personal"),
+        ("family_en", "family"),
+        ("name_en", "name"),
+        ("path_name", "path"),
+        ("dev_name", "dev"),
+    )
+    jp_fields = (
+        ("full_jp", "full"),
+        ("personal_jp", "personal"),
+        ("family_jp", "family"),
+        ("name_jp", "name"),
+    )
     for sid, rec in records.items():
-        for key in ("name_en", "full_en", "family_en", "personal_en", "path_name", "dev_name"):
+        for key, kind in latin_fields:
             norm = _latin(rec.get(key, ""))
             if norm:
-                latin_index.append([norm, sid])
-        for key in ("name_jp", "full_jp", "family_jp", "personal_jp"):
+                latin_index.append([norm, sid, kind])
+        for key, kind in jp_fields:
             norm = _compact(rec.get(key, ""))
             if norm:
-                jp_index.append([norm, sid])
+                jp_index.append([norm, sid, kind])
     return latin_index, jp_index
 
 
@@ -98,7 +113,12 @@ def _fetch_cache() -> dict:
         if rec["name_en"] or rec["name_jp"]:
             records[sid] = rec
     latin_index, jp_index = _build_indexes(records)
-    return {"records": records, "latin_index": latin_index, "jp_index": jp_index}
+    return {
+        "records": records,
+        "latin_index": latin_index,
+        "jp_index": jp_index,
+        "index_version": INDEX_VERSION,
+    }
 
 
 def _read_disk_cache():
@@ -133,6 +153,10 @@ async def _ensure_loaded():
         if _cache is None:
             disk = _read_disk_cache()
             if disk:
+                if disk.get("index_version") != INDEX_VERSION:
+                    disk["latin_index"], disk["jp_index"] = _build_indexes(disk.get("records", {}))
+                    disk["index_version"] = INDEX_VERSION
+                    _write_disk_cache(disk)
                 _cache = disk
                 _loaded_at = float(disk.get("loaded_at", 0) or 0)
                 if now - _loaded_at < CACHE_TTL:
@@ -151,44 +175,64 @@ async def _ensure_loaded():
             _loaded_at = now - CACHE_TTL + 300
 
 
+def _entry_parts(entry):
+    if len(entry) >= 3:
+        return entry[0], entry[1], entry[2]
+    return entry[0], entry[1], "unknown"
+
+
 def _match(display_name: str, cache: dict):
     la = _latin(display_name)
     jp = _compact(display_name)
     latin_index = cache.get("latin_index", [])
     jp_index = cache.get("jp_index", [])
+    padded = f" {la} " if la else ""
 
     if la:
         tokens = la.split()
         token_set = set(tokens)
-        for key, sid in latin_index:
-            if key in token_set:
+
+        # 1) Chỉ khớp full/name khi khớp cả cụm hoặc nguyên chuỗi.
+        for entry in latin_index:
+            key, sid, kind = _entry_parts(entry)
+            if kind not in ("full", "name"):
+                continue
+            if la == key or f" {key} " in padded:
                 return sid, "en"
-        for key, sid in latin_index:
-            if len(key) >= 4 and (la == key or la.startswith(key + " ") or la.endswith(" " + key)):
+
+        # 2) Khớp tên riêng/path/dev theo token. KHÔNG khớp chỉ bằng họ,
+        # tránh trường hợp "Yukino Hanaoka" bị nhận nhầm thành Hanaoka Yuzu.
+        for entry in latin_index:
+            key, sid, kind = _entry_parts(entry)
+            if kind in ("personal", "path", "dev") and key in token_set:
                 return sid, "en"
+
+        # 3) Fuzzy chỉ dùng cho tên riêng/path/dev, ngưỡng cao, bỏ qua họ.
         for token in tokens:
-            if len(token) < 3:
+            if len(token) < 4:
                 continue
             best = None
-            for key, sid in latin_index:
+            for entry in latin_index:
+                key, sid, kind = _entry_parts(entry)
+                if kind not in ("personal", "path", "dev"):
+                    continue
                 if abs(len(token) - len(key)) > 2:
                     continue
                 ratio = SequenceMatcher(None, token, key).ratio()
-                threshold = 0.85 if len(token) <= 3 else 0.82
-                if ratio >= threshold and (best is None or ratio > best[0]):
+                if ratio >= 0.86 and (best is None or ratio > best[0]):
                     best = (ratio, sid)
             if best:
                 return best[1], "en"
 
     if jp:
-        # Tên Nhật phải khớp chính xác trước; chỉ cho phép khớp chuỗi con
-        # với tên đủ dài để tránh nhầm tên ngắn (vd. "ラナ" nằm trong
-        # "ダンテカスラナ").
-        for key, sid in jp_index:
-            if key == jp:
+        # Tên Nhật khớp chính xác cả cụm/tên riêng; không khớp chỉ bằng họ.
+        for entry in jp_index:
+            key, sid, kind = _entry_parts(entry)
+            if kind in ("full", "name", "personal") and key == jp:
                 return sid, "jp"
-        for key, sid in jp_index:
-            if len(key) >= 4 and key in jp:
+        for entry in jp_index:
+            key, sid, kind = _entry_parts(entry)
+            if kind in ("full", "name") and len(key) >= 4 and key in jp:
                 return sid, "jp"
     return None, None
 
