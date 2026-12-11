@@ -429,10 +429,12 @@ async def build_messages_from_channel(
                     dynamic_parts.append(firsts_line)
             except Exception:
                 logger.exception("Không tạo được first-time prompt cho user=%s", current_author.id)
+    default_outfit_block = ""
     if not scene_outfit_block:
         default_outfit_block = await outfits.build_prompt_block(current_author.id)
         if default_outfit_block:
             dynamic_parts.append(default_outfit_block)
+    outfit_now = scene_outfit_block or default_outfit_block
     response_length = (await db.get_setting(current_author.id, config.RESPONSE_LENGTH_SETTING_KEY) or "auto").strip()
     if response_length.startswith("custom:"):
         length_instruction = response_length.split(":", 1)[1].strip()
@@ -563,6 +565,14 @@ async def build_messages_from_channel(
             "ưu tiên khi trả lời.]\n"
             + "\n\n".join(dynamic_parts)
             + f"\n\n{text_part}"
+        )
+    if outfit_now:
+        text_part += (
+            "\n\n[Trang phục - nhắc cuối lượt] Nếu lượt này có cởi/tuột/mặc lại/thay đồ và việc thay ĐÃ xảy ra trong lời kể, "
+            "BẮT BUỘC kết thúc output bằng đúng 1 tag: <outfit_scene>mô tả TOÀN BỘ bộ đồ SAU khi thay "
+            "(chỉ các món đang MẶC trên người; không liệt kê đồ đã cởi/đang cầm, không tả tóc/cơ thể; nếu khỏa thân hoàn toàn thì ghi rõ 'đang khỏa thân hoàn toàn'), "
+            "KHÔNG copy nguyên bộ cũ, KHÔNG chỉ ghi món vừa bỏ</outfit_scene>. "
+            "Nếu chỉ tease/ý định/sẽ thay ở lượt sau thì KHÔNG tag. Nếu đã mặc lại đồ mặc định thì dùng <outfit_reset/>."
         )
     media_parts = []
     skipped = []
