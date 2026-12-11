@@ -6,6 +6,7 @@ import unicodedata
 import discord
 
 import config
+import gender_memory
 import intimacy
 import memories
 import outfits
@@ -211,7 +212,7 @@ def _action_direction_block(current_user_text: str, bot_name: str) -> str:
     )
 
 
-def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0, is_sensei: bool = False) -> str:
+def build_context_info(channel: discord.abc.Messageable, current_author, bot_streak: int = 0, is_sensei: bool = False, user_gender: str | None = None) -> str:
     now_str = datetime.now(config.GMT7).strftime("%H:%M ngày %d/%m/%Y")
 
     guild = getattr(channel, "guild", None)
@@ -230,9 +231,21 @@ def build_context_info(channel: discord.abc.Messageable, current_author, bot_str
             ""
             if getattr(current_author, "bot", False)
             else (
-                '- Cách gọi: người này là Sensei; gọi "Sensei"/"thầy", xưng "em". Không gọi bằng tên trần.\n'
+                (
+                    '- Cách gọi: người này là Sensei; gọi "Sensei"/"cô"/"chị" khi phù hợp, xưng "em". TUYỆT ĐỐI KHÔNG gọi "thầy".\n'
+                    if user_gender == gender_memory.GENDER_FEMALE
+                    else (
+                        '- Cách gọi: người này là Sensei; gọi "Sensei"/"thầy", xưng "em". Không gọi bằng tên trần.\n'
+                        if user_gender == gender_memory.GENDER_MALE
+                        else '- Cách gọi: người này là Sensei; gọi "Sensei" hoặc tên, xưng "em". KHÔNG dùng "thầy" khi chưa rõ giới tính.\n'
+                    )
+                )
                 if is_sensei
-                else f'- Cách gọi: dùng tên {current_author.display_name}; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
+                else (
+                    f'- Cách gọi: dùng tên {current_author.display_name} hoặc "cô"/"chị"; KHÔNG gọi Sensei/thầy.\n'
+                    if user_gender == gender_memory.GENDER_FEMALE
+                    else f'- Cách gọi: dùng tên {current_author.display_name}; nếu Memory/Identity ghi là học sinh/đàn em thì KHÔNG gọi Sensei/thầy.\n'
+                )
             )
         )
         + (
@@ -341,6 +354,7 @@ async def build_messages_from_channel(
 
     raw_memory = await db.get_memory(current_author.id)
     sensei_confirmed = sensei_status.parse(raw_memory)
+    user_gender = gender_memory.parse(raw_memory)
     user_memory = sensei_status.strip(raw_memory)
     user_identity = await db.get_identity(current_author.id)
     student_info = await lookup_ba_student(current_author.display_name)
@@ -379,22 +393,62 @@ async def build_messages_from_channel(
         )
     if student_by_name:
         dynamic_parts.append(format_student_note(student_info, current_author.display_name, "Kei"))
+    if user_gender == gender_memory.GENDER_FEMALE:
+        gender_address = 'gọi "Sensei"/"cô"/"chị" khi phù hợp; TUYỆT ĐỐI KHÔNG gọi "thầy"'
+    elif user_gender == gender_memory.GENDER_MALE:
+        gender_address = 'gọi "Sensei"/"thầy"'
+    else:
+        gender_address = 'gọi "Sensei" hoặc tên; KHÔNG dùng "thầy" khi chưa rõ giới tính'
     if is_sensei:
         if sensei_confirmed is True:
             dynamic_parts.append(
-                '[Xưng hô] User đã tự xác nhận là Sensei; gọi "Sensei"/"thầy", xưng "em". '
+                f'[Xưng hô] User đã tự xác nhận là Sensei; {gender_address}, xưng "em". '
                 'KHÔNG gọi bằng tên trần, KHÔNG thay bằng "cậu"/"bạn".'
             )
         else:
             dynamic_parts.append(
-                '[Xưng hô] Người đang nhắn là Sensei (mặc định, chưa có dấu hiệu là học sinh/đàn em); '
-                'gọi "Sensei"/"thầy", xưng "em". KHÔNG gọi bằng tên trần, KHÔNG thay bằng "cậu"/"bạn".'
+                f'[Xưng hô] Người đang nhắn là Sensei (mặc định, chưa có dấu hiệu là học sinh/đàn em); '
+                f'{gender_address}, xưng "em". KHÔNG gọi bằng tên trần, KHÔNG thay bằng "cậu"/"bạn".'
             )
     elif sensei_confirmed is False and not student_by_name:
+        if user_gender == gender_memory.GENDER_FEMALE:
+            non_sensei_address = 'tên hoặc "cô"/"chị"; KHÔNG gọi "thầy"/"Sensei"'
+        elif user_gender == gender_memory.GENDER_MALE:
+            non_sensei_address = 'tên hoặc "anh"/"cậu"; KHÔNG gọi "thầy"/"Sensei"'
+        else:
+            non_sensei_address = 'tên hoặc "bạn"/"cậu"; KHÔNG gọi "thầy"/"Sensei"'
         dynamic_parts.append(
-            "[Xưng hô] User đã tự xác nhận KHÔNG phải Sensei; KHÔNG gọi \"Sensei\"/\"thầy\". "
-            "Gọi bằng Sensei nickname nếu có, không thì tên hoặc \"cậu\"/\"bạn\"; Kei không gọi \"em\"."
+            "[Xưng hô] User đã tự xác nhận KHÔNG phải Sensei; "
+            f'gọi bằng Sensei nickname nếu có, không thì {non_sensei_address}; Kei không gọi "em".'
         )
+
+    if not getattr(current_author, "bot", False):
+        if user_gender == gender_memory.GENDER_FEMALE:
+            dynamic_parts.append(
+                '[Giới tính] User là NỮ (do user tự khai báo trong memory). '
+                'Dùng đại từ nữ khi phù hợp; nếu là Sensei thì gọi "Sensei"/"cô"/"chị". '
+                'Từ "thầy" bị CẤM hoàn toàn với user này, kể cả khi tự sửa/do dự ("thầy... à không") hoặc trích lời. '
+                'Không suy giới tính của người khác từ tên/ngoại hình/lore.'
+            )
+            if enable_nsfw:
+                dynamic_parts.append(
+                    '[NSFW nữ–nữ] Nếu cả hai đều là nữ: dùng ngực/âm hộ/hột le/đùi/ngón tay/miệng/toy/strap-on/tribadism; '
+                    'KHÔNG bịa dương vật hay tinh dịch, KHÔNG dùng <cum>; cao trào dùng <climax/>. '
+                    'Tribadism/scissoring tính là sex; nếu lượt này đã có scissoring/tribadism thật, BẮT BUỘC xuất <intimacy act="sex"/> và <arousal_change>. '
+                    'Chỉ dùng ngón tay/miệng thì tag finger/oral, không thêm sex.'
+                )
+        elif user_gender == gender_memory.GENDER_MALE:
+            dynamic_parts.append(
+                '[Giới tính] User là NAM (do user tự khai báo trong memory). '
+                'Dùng đại từ nam khi phù hợp; nếu là Sensei có thể gọi "Sensei"/"thầy". '
+                'Không suy giới tính của người khác từ tên/ngoại hình/lore.'
+            )
+        else:
+            dynamic_parts.append(
+                '[Giới tính] Chưa xác định giới tính của user. KHÔNG đoán từ tên, ngoại hình, cách viết hay lore nhân vật khác. '
+                'Dùng tên/"Sensei"/"bạn"; KHÔNG dùng "thầy" trừ khi user là nam hoặc tự xưng thầy. '
+                'Nếu user tự nói rõ giới tính, lưu ngay bằng update_memory với add="Giới tính: Nam" hoặc "Giới tính: Nữ".'
+            )
     if daily_summary:
         dynamic_parts.append(
             f"[Tóm tắt bộ nhớ gần đây của {current_author.display_name}]:\n{daily_summary}"
@@ -501,7 +555,7 @@ async def build_messages_from_channel(
                 "[Chat đã dài] Tóm lại chủ đề và chào tạm biệt nếu đã hết chuyện; "
                 "không mở chủ đề mới."
             )
-    dynamic_parts.append(build_context_info(channel, current_author, bot_streak, is_sensei=is_sensei))
+    dynamic_parts.append(build_context_info(channel, current_author, bot_streak, is_sensei=is_sensei, user_gender=user_gender))
     if getattr(channel, "guild", None):
         dynamic_parts.append(
             "[Nhóm] Chỉ tin cuối là của người đang nhắn. Tin '[Bot khác: ...]' là lời của bot/nhân vật khác, "
@@ -549,8 +603,9 @@ async def build_messages_from_channel(
     if enable_nsfw:
         dynamic_parts.append(
             "[Định dạng & tag bắt buộc] Ít nhất 1 dòng thoại NGOÀI *...*; tiếng rên/thở cũng là thoại, không bọc trong action. "
-            "Mỗi act 1 tag; sex chỉ khi có dương vật/toy xâm nhập; finger/oral KHÔNG thêm sex; "
-            "không có Sensei thì không <cum>, chỉ <climax/>."
+            "Mỗi act 1 tag; sex khi có xâm nhập thật (dương vật/toy/strap-on) HOẶC tribadism/scissoring thật; "
+            "scissoring/tribadism thật BẮT BUỘC <intimacy act=\"sex\"/>; ngón tay kích thích âm hộ thật BẮT BUỘC <intimacy act=\"finger\"/>; miệng thật BẮT BUỘC <intimacy act=\"oral\"/>; finger/oral KHÔNG thêm sex; "
+            "nữ–nữ không <cum>, chỉ <climax/>; không có Sensei thì không <cum>."
         )
 
     system_content = get_kei_system_prompt(nsfw=enable_nsfw)

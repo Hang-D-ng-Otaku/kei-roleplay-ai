@@ -4,6 +4,7 @@ import re
 import discord
 
 import config
+import gender_memory
 import gifts
 import intimacy
 import memories
@@ -18,7 +19,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, độ dài/max token output, nội dung 18+, hành động\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, giới tính, identity, độ dài/max token output, nội dung 18+, hành động\n"
 )
 
 _MOOD_VI = {
@@ -584,6 +585,22 @@ def _max_tokens_help(value: int) -> str:
     return "Rất dài — bot có thể viết dài hơn và tốn thời gian hơn."
 
 
+_GENDER_LABELS = {"male": "Nam", "female": "Nữ", "unknown": "Không rõ"}
+_GENDER_HELP = {
+    "male": "Bot dùng đại từ nam khi phù hợp. Chỉ áp dụng cho bạn, không phải nhân vật BA/OC.",
+    "female": "Bot dùng đại từ nữ khi phù hợp; nếu là Sensei sẽ không gọi 'thầy'.",
+    "unknown": "Bot không đoán giới tính từ tên/ngoại hình; dùng tên hoặc 'Sensei'.",
+}
+
+
+def _gender_label(value: str) -> str:
+    return _GENDER_LABELS.get(str(value or "unknown").lower(), "Không rõ")
+
+
+def _gender_help(value: str) -> str:
+    return _GENDER_HELP.get(str(value or "unknown").lower(), _GENDER_HELP["unknown"])
+
+
 async def _settings_state(user_id: int) -> dict:
     """Đọc trạng thái các toggle hiển thị (giá trị "0" = tắt, còn lại = bật)."""
 
@@ -597,6 +614,7 @@ async def _settings_state(user_id: int) -> dict:
         "show_arousal": await _on(config.SHOW_AROUSAL_SETTING_KEY),
         "show_nsfw_footer": await _on(config.SHOW_NSFW_FOOTER_SETTING_KEY),
         "action_style": await _on(config.ACTION_STYLE_SETTING_KEY),
+        "gender": gender_memory.parse(await db.get_memory(user_id)) or "unknown",
         "response_length": (await db.get_setting(user_id, config.RESPONSE_LENGTH_SETTING_KEY)) or "auto",
         "max_output_tokens": _max_tokens_value(await db.get_setting(user_id, config.MAX_OUTPUT_TOKENS_SETTING_KEY)),
     }
@@ -670,6 +688,12 @@ class ConfigView(discord.ui.View):
         else:
             nsfw_summary = "🔴 TẮT — đang ẩn toàn bộ nội dung 18+."
         embed.add_field(name="🔞 Nội dung 18+", value=nsfw_summary, inline=False)
+        gender_value = self.settings.get("gender", "unknown")
+        embed.add_field(
+            name="🧑 Giới tính của bạn",
+            value=f"**{_gender_label(gender_value)}**" + chr(10) + _gender_help(gender_value),
+            inline=False,
+        )
         length_value = self.settings.get('response_length', 'auto')
         max_tokens_value = self.settings.get('max_output_tokens', config.MAX_OUTPUT_TOKENS_DEFAULT)
         action_on = bool(self.settings.get('action_style'))
@@ -758,6 +782,19 @@ class ConfigView(discord.ui.View):
         view = MaxTokenConfigView(self.owner_id, self.settings, back_view=self)
         view.message = interaction.message
         await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="🧑 Giới tính", style=discord.ButtonStyle.primary, row=2)
+    async def open_gender(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = GenderConfigView(self.owner_id, self.settings, back_view=self)
+        view.message = interaction.message
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="🪪 Identity", style=discord.ButtonStyle.primary, row=2)
+    async def open_identity(self, interaction: discord.Interaction, button: discord.ui.Button):
+        current = await db.get_identity(self.owner_id)
+        view = IdentityView(self.owner_id, current, back_view=self)
+        view.message = interaction.message
+        await interaction.response.edit_message(content=view.render(), embed=None, view=view)
 
     @discord.ui.button(label="Đóng", style=discord.ButtonStyle.secondary, row=1)
     async def close_panel(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -964,6 +1001,82 @@ class MaxTokenConfigView(discord.ui.View):
             await interaction.response.defer()
 
 
+class GenderConfigView(discord.ui.View):
+    def __init__(self, owner_id: int, settings: dict, back_view=None):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.settings = dict(settings)
+        self.back_view = back_view
+        self.message = None
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        current = str(self.settings.get("gender") or "unknown").lower()
+        for value, button in (
+            ("male", self.set_male),
+            ("female", self.set_female),
+            ("unknown", self.set_unknown),
+        ):
+            button.style = (
+                discord.ButtonStyle.success
+                if current == value
+                else discord.ButtonStyle.secondary
+            )
+
+    def render_embed(self) -> discord.Embed:
+        value = str(self.settings.get("gender") or "unknown").lower()
+        embed = discord.Embed(
+            title="🧑 Giới tính của bạn",
+            description=(
+                "Chọn giới tính để bot xưng hô đúng hơn. "
+                "Đây là giới tính của bạn, không phải giới tính nhân vật BA/OC."
+            ),
+            colour=discord.Colour.blurple(),
+        )
+        embed.add_field(
+            name="Đang chọn",
+            value=f"**{_gender_label(value)}**" + chr(10) + _gender_help(value),
+            inline=False,
+        )
+        embed.set_footer(text="Chỉ áp dụng cho bạn · lưu trong memory")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Bảng này không phải của bạn.", ephemeral=True)
+            return False
+        return True
+
+    async def _set(self, interaction: discord.Interaction, value: str):
+        stored = None if value == "unknown" else value
+        await db.set_gender_memory(self.owner_id, stored)
+        self.settings["gender"] = stored or "unknown"
+        self._sync_buttons()
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    @discord.ui.button(label="Nam", style=discord.ButtonStyle.secondary, row=0)
+    async def set_male(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "male")
+
+    @discord.ui.button(label="Nữ", style=discord.ButtonStyle.secondary, row=0)
+    async def set_female(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "female")
+
+    @discord.ui.button(label="Không rõ", style=discord.ButtonStyle.secondary, row=0)
+    async def set_unknown(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._set(interaction, "unknown")
+
+    @discord.ui.button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.back_view:
+            self.back_view.settings = await _settings_state(self.owner_id)
+            await interaction.response.edit_message(
+                content=None, embed=self.back_view.render_embed(), view=self.back_view
+            )
+        else:
+            await interaction.response.defer()
+
+
 class NsfwConfigView(discord.ui.View):
     """Bảng con: bật/tắt hiển thị các mục NSFW (không đụng dữ liệu/logic AI)."""
 
@@ -1139,10 +1252,11 @@ class IdentityModal(discord.ui.Modal, title="Identity của bạn"):
 
 
 class IdentityView(discord.ui.View):
-    def __init__(self, owner_id: int, current: str):
+    def __init__(self, owner_id: int, current: str, back_view=None):
         super().__init__(timeout=300)
         self.owner_id = int(owner_id)
         self.current = current or ""
+        self.back_view = back_view
         self.message = None
         self._build_items()
 
@@ -1157,16 +1271,20 @@ class IdentityView(discord.ui.View):
 
     def _build_items(self):
         self.clear_items()
-        edit_button = discord.ui.Button(label="Nhập / Sửa", style=discord.ButtonStyle.primary)
+        edit_button = discord.ui.Button(label="Nhập / Sửa", style=discord.ButtonStyle.primary, row=0)
         edit_button.callback = self._edit
         self.add_item(edit_button)
-        view_button = discord.ui.Button(label="Xem", style=discord.ButtonStyle.secondary)
+        view_button = discord.ui.Button(label="Xem", style=discord.ButtonStyle.secondary, row=0)
         view_button.callback = self._view
         self.add_item(view_button)
         if self.current:
-            delete_button = discord.ui.Button(label="Xóa", style=discord.ButtonStyle.danger)
+            delete_button = discord.ui.Button(label="Xóa", style=discord.ButtonStyle.danger, row=0)
             delete_button.callback = self._delete
             self.add_item(delete_button)
+        if self.back_view is not None:
+            back_button = discord.ui.Button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+            back_button.callback = self._back
+            self.add_item(back_button)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id:
@@ -1190,6 +1308,15 @@ class IdentityView(discord.ui.View):
             text = text[:1900] + "\n...[cắt bớt]..."
         await interaction.response.send_message(
             f"**Identity hiện tại:**\n>>> {text}", ephemeral=True
+        )
+
+    async def _back(self, interaction: discord.Interaction):
+        if self.back_view is None:
+            await interaction.response.defer()
+            return
+        self.back_view.settings = await _settings_state(self.owner_id)
+        await interaction.response.edit_message(
+            content=None, embed=self.back_view.render_embed(), view=self.back_view
         )
 
     async def _delete(self, interaction: discord.Interaction):

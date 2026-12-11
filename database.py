@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import aiosqlite
 
 import config as C
+import gender_memory
 
 
 class Database:
@@ -333,6 +334,13 @@ class Database:
             )
             await db.commit()
 
+    async def set_gender_memory(self, user_id: int, value: str | None) -> str:
+        """Ghi/xóa giới tính trong user_memory, luôn dùng đúng một dòng chuẩn."""
+        current = await self.get_memory(user_id)
+        new_memory = gender_memory.upsert(current, value)
+        await self.set_memory(user_id, new_memory)
+        return new_memory
+
     async def get_personalization(self, user_id: int) -> str:
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
@@ -401,6 +409,9 @@ class Database:
             await db.commit()
 
     async def append_memory(self, user_id: int, note: str):
+        if gender_memory.is_gender_line(note):
+            await self.set_gender_memory(user_id, gender_memory.normalize(note))
+            return
         current = await self.get_memory(user_id)
         combined = (current + "\n- " + note.strip()).strip() if current else "- " + note.strip()
         await self.set_memory(user_id, combined)

@@ -4,6 +4,7 @@ import re
 import aiohttp
 
 import config
+import gender_memory
 import outfits
 import scenes
 import sensei_status
@@ -208,7 +209,7 @@ TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "update_memory",
-            "description": "Cập nhật bộ nhớ về Sensei. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Kei nickname: <tên>', xóm tên cũ ở remove trong cùng lượt. Khi user nói rõ mình là Sensei hoặc KHÔNG phải Sensei: thêm add='Sensei confirmed: true' hoặc 'Sensei confirmed: false' và luôn thêm 'Sensei confirmed:' vào remove để thay marker cũ.",
+            "description": "Cập nhật bộ nhớ về user. Khi đổi tên: lưu add='Sensei nickname: <tên>' hoặc 'Kei nickname: <tên>', xóa tên cũ ở remove trong cùng lượt. Khi user nói rõ mình là Sensei hoặc KHÔNG phải Sensei: thêm add='Sensei confirmed: true' hoặc 'Sensei confirmed: false' và luôn thêm 'Sensei confirmed:' vào remove để thay marker cũ. Khi user TỰ NÓI RÕ giới tính của mình: gọi ngay với add='Giới tính: Nam' hoặc 'Giới tính: Nữ'; nếu user nói không rõ/không muốn lưu thì remove='Giới tính:'. TUYỆT ĐỐI không suy giới tính từ tên, ngoại hình, cách viết hay lore nhân vật khác.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -325,8 +326,14 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
         from affection import special
 
         relationship_touched = any(special.is_relationship_item(r) for r in remove)
+        gender_touched = False
+        gender_value = None
         prepared_add = []
         for note in add:
+            if gender_memory.is_gender_line(note):
+                gender_touched = True
+                gender_value = gender_memory.normalize(note)
+                continue
             if special.is_relationship_item(note):
                 err, normalized = special.validate(author_id, special.extract_value(note))
                 if err:
@@ -337,9 +344,15 @@ async def execute_tool_call(name: str, args: dict, author_id: int, channel_id: i
                     remove = [*remove, "Relationship:"]
             else:
                 prepared_add.append(note)
+        if any(gender_memory.is_gender_keyword(r) for r in remove):
+            gender_touched = True
+            if not prepared_add:
+                gender_value = None
         add = prepared_add
 
         new_memory = await db.apply_memory_diff(author_id, add=add, remove=remove)
+        if gender_touched:
+            new_memory = await db.set_gender_memory(author_id, gender_value)
         if relationship_touched:
             special.invalidate(author_id)
         try:
