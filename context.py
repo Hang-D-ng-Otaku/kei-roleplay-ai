@@ -511,6 +511,19 @@ async def build_messages_from_channel(
             "[Đang ngủ] Nếu Sensei lay/gọi/chạm/đánh thức thì phải tỉnh dậy, trả lời lơ mơ bằng ít nhất 1 câu thoại và xuất `<wake/>` ở cuối; nếu không, trả lời lơ mơ/nói mớ, câu ngắn; BẮT BUỘC có ít nhất 1 câu thoại, KHÔNG chỉ tả hành động."
         )
 
+    if getattr(current_author, "bot", False):
+        dynamic_parts.append(
+            f"[Đối phương là bot] {current_author.display_name} KHÔNG phải Sensei. "
+            "Không gọi 'thầy'/'Sensei'; xưng hô theo tên/quan hệ."
+        )
+
+    if enable_nsfw:
+        dynamic_parts.append(
+            "[Định dạng & tag bắt buộc] Ít nhất 1 dòng thoại NGOÀI *...*; tiếng rên/thở cũng là thoại, không bọc trong action. "
+            "Mỗi act 1 tag; sex chỉ khi có dương vật/toy xâm nhập; finger/oral KHÔNG thêm sex; "
+            "không có Sensei thì không <cum>, chỉ <climax/>."
+        )
+
     system_content = get_kei_system_prompt(nsfw=enable_nsfw)
     msgs = [{"role": "system", "content": system_content}]
 
