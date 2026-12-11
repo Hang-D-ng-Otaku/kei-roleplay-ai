@@ -446,8 +446,9 @@ async def build_messages_from_channel(
         else:
             dynamic_parts.append(
                 '[Giới tính] Chưa xác định giới tính của user. KHÔNG đoán từ tên, ngoại hình, cách viết hay lore nhân vật khác. '
-                'Dùng tên/"Sensei"/"bạn"; KHÔNG dùng "thầy" trừ khi user là nam hoặc tự xưng thầy. '
-                'Nếu user tự nói rõ giới tính, lưu ngay bằng update_memory với add="Giới tính: Nam" hoặc "Giới tính: Nữ".'
+                'Dùng tên/"Sensei"/"bạn"; từ "thầy" bị CẤM hoàn toàn khi chưa rõ giới tính, kể cả trong action, tự sửa/do dự hoặc trích lời. '
+                'Nếu user tự nói rõ giới tính, lưu ngay bằng update_memory với add="Giới tính: Nam" hoặc "Giới tính: Nữ". '
+                'Trước khi gửi, tự kiểm tra output: nếu có chữ "thầy" thì thay bằng "Sensei".'
             )
     if daily_summary:
         dynamic_parts.append(
