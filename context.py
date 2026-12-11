@@ -492,7 +492,7 @@ async def build_messages_from_channel(
         dynamic_parts.append(scene_block)
     if scene_outfit_block:
         dynamic_parts.append(scene_outfit_block)
-    dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án.")
+    dynamic_parts.append("[Nhắc cuối] Trả lời luôn, không suy nghĩ lan man, không nháp nhiều phương án. Nếu tin cuối dở dang/kết thúc bằng '...': đó là lời người nhắn, KHÔNG hoàn thành/lặp lại thay họ; chỉ phản hồi phần đã có.")
     if sensei_confirmed is True:
         action_allowed = True
     elif sensei_confirmed is False:
