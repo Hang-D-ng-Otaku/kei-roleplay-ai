@@ -27,6 +27,12 @@ async def available_models(user_id: int) -> dict[str, dict]:
             caps = endpoint_profiles.detect_capabilities(model_id)
             caps.update(endpoint_profiles.normalize_override(overrides.get(model_id)))
             capability = endpoint_profiles.capability_label(caps)
+            desc = f"[{profile['name']}] {capability}"
+            hint = f" · {config.BOT_PREFIX} config"
+            if len(desc) + len(hint) <= 100:
+                desc += hint
+            else:
+                desc = desc[: max(0, 100 - len(hint))] + hint
             choices[name] = {
                 "id": model_id,
                 "multimodal": caps["image"],
@@ -34,7 +40,7 @@ async def available_models(user_id: int) -> dict[str, dict]:
                 "audio": caps["audio"],
                 "video": caps["video"],
                 "tool": caps.get("tool", True),
-                "description": (f"[{profile['name']}] {capability}")[:100],
+                "description": desc,
                 "profile_id": profile["id"],
                 "base_url": profile["base_url"],
             }
