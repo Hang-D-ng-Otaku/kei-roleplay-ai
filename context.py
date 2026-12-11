@@ -332,15 +332,13 @@ async def build_messages_from_channel(
     student_info = await lookup_ba_student(current_author.display_name)
     student_by_name = (
         bool(student_info)
-        and not getattr(current_author, "bot", False)
         and sensei_confirmed is not True
     )
     student_markers = ("học sinh", "hoc sinh", "sinh viên", "sinh vien", "đàn em", "dan em")
     student_text = ((user_memory or "") + " " + (user_identity or "")).lower()
     student_marker_present = any(marker in student_text for marker in student_markers)
     is_sensei = (
-        not getattr(current_author, "bot", False)
-        and sensei_confirmed is not False
+        sensei_confirmed is not False
         and (sensei_confirmed is True or (not student_by_name and not student_marker_present))
     )
     daily_rows = await db.get_daily_summary_context(current_author.id, keep_latest=3)

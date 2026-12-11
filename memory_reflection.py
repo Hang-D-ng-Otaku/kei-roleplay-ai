@@ -119,6 +119,11 @@ async def reflect_and_update_memory(
             f"{outfits.scene_prompt_block(channel_id) or '(chưa có)'}\n"
             f"[Đang ngủ: {'có' if mood_mod.is_sleeping() else 'không'}]"
         )
+        if not current_memory.strip():
+            user_content = (
+                "[BẮT BUỘC] Guide hiện có đang trống; phải tạo guide mới đủ các section, KHÔNG được xuất '-'.\n\n"
+                + user_content
+            )
         messages = [
             {
                 "role": "system",

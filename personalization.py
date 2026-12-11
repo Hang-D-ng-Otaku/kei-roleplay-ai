@@ -42,7 +42,7 @@ def personalization_format_retry_prompt(allow_h_preference: bool = False) -> str
             "Nếu không có thông tin H-Preference rõ ràng, ghi `H-Preference — null`. "
             if allow_h_preference else ""
         )
-        + "Nếu không có thông tin mới cần lưu, xuất '-' trước. Có thể thêm một dòng mood tag riêng "
+        + "Nếu ĐÃ CÓ guide và không có thông tin mới cần lưu, xuất '-' trước; nếu guide hiện có là '(chưa có gì)', BẮT BUỘC xuất đủ các section, KHÔNG xuất '-'. Có thể thêm một dòng mood tag riêng "
         "ở cuối nếu mood của lượt này cần cập nhật."
     )
 

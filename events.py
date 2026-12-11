@@ -252,11 +252,6 @@ async def on_ready():
     logger.info("Bot sẵn sàng: %s (id=%s), đang ở %d server", bot.user, bot.user.id, len(bot.guilds))
 
 
-_BOT_NOISE_RE = re.compile(
-    r"(welcome|chào mừng|level up|lên cấp|rank up|xp|đã tham gia|đã rời|"
-    r"boost|ticket|report|notification|thông báo|reminder|giveaway|poll)",
-    re.IGNORECASE,
-)
 _BOT_BURSTS = {}
 
 
@@ -271,10 +266,7 @@ def _is_reply_to_me(message: discord.Message) -> bool:
 def _is_bot_noise(message: discord.Message) -> bool:
     if getattr(message, "type", None) != discord.MessageType.default:
         return True
-    content = (message.clean_content or "").strip()
-    if not content:
-        return True
-    return bool(_BOT_NOISE_RE.search(content))
+    return not (message.clean_content or "").strip()
 
 
 def _restart_bot_burst_task(key, state):
