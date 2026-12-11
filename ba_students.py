@@ -175,10 +175,35 @@ async def _ensure_loaded():
             _loaded_at = now - CACHE_TTL + 300
 
 
+_DECOR_TOKENS = {
+    "sensei", "teacher", "thay", "student", "hocsinh", "hoc", "sinh",
+    "bot", "app", "official", "chan", "san", "kun", "sama", "senpai",
+    "kouhai", "admin", "mod", "moderator", "user",
+}
+
+
 def _entry_parts(entry):
     if len(entry) >= 3:
         return entry[0], entry[1], entry[2]
     return entry[0], entry[1], "unknown"
+
+
+def _token_is_decor(token: str) -> bool:
+    return token.isdigit() or token in _DECOR_TOKENS
+
+
+def _extra_tokens_ok(tokens, matched: str, sid: str, index) -> bool:
+    families = {
+        key
+        for key, entry_sid, kind in (_entry_parts(entry) for entry in index)
+        if entry_sid == sid and kind == "family"
+    }
+    for token in tokens:
+        if token == matched or token in families:
+            continue
+        if not _token_is_decor(token):
+            return False
+    return True
 
 
 def _match(display_name: str, cache: dict):
@@ -192,22 +217,26 @@ def _match(display_name: str, cache: dict):
         tokens = la.split()
         token_set = set(tokens)
 
-        # 1) Chỉ khớp full/name khi khớp cả cụm hoặc nguyên chuỗi.
+        # 1) Full name: khớp nguyên cụm hoặc cả chuỗi.
+        # name chỉ khớp nguyên chuỗi, không khớp token rời.
         for entry in latin_index:
             key, sid, kind = _entry_parts(entry)
-            if kind not in ("full", "name"):
-                continue
-            if la == key or f" {key} " in padded:
+            if kind == "full" and (la == key or f" {key} " in padded):
+                return sid, "en"
+            if kind == "name" and la == key:
                 return sid, "en"
 
-        # 2) Khớp tên riêng/path/dev theo token. KHÔNG khớp chỉ bằng họ,
-        # tránh trường hợp "Yukino Hanaoka" bị nhận nhầm thành Hanaoka Yuzu.
+        # 2) Tên riêng/path/dev: chỉ nhận nếu các token còn lại là họ của
+        # đúng student đó hoặc là hậu tố trang trí. "Hikari Aozuki" sẽ không
+        # bị nhận nhầm thành Tachibana Hikari.
         for entry in latin_index:
             key, sid, kind = _entry_parts(entry)
             if kind in ("personal", "path", "dev") and key in token_set:
-                return sid, "en"
+                if _extra_tokens_ok(tokens, key, sid, latin_index):
+                    return sid, "en"
 
-        # 3) Fuzzy chỉ dùng cho tên riêng/path/dev, ngưỡng cao, bỏ qua họ.
+        # 3) Fuzzy chỉ dùng cho tên riêng/path/dev, ngưỡng cao, cùng điều
+        # kiện họ/trang trí như trên.
         for token in tokens:
             if len(token) < 4:
                 continue
@@ -219,13 +248,15 @@ def _match(display_name: str, cache: dict):
                 if abs(len(token) - len(key)) > 2:
                     continue
                 ratio = SequenceMatcher(None, token, key).ratio()
-                if ratio >= 0.86 and (best is None or ratio > best[0]):
-                    best = (ratio, sid)
+                if ratio >= 0.86 and _extra_tokens_ok(tokens, token, sid, latin_index):
+                    if best is None or ratio > best[0]:
+                        best = (ratio, sid)
             if best:
                 return best[1], "en"
 
     if jp:
-        # Tên Nhật khớp chính xác cả cụm/tên riêng; không khớp chỉ bằng họ.
+        # Tên Nhật: full/name khớp cả chuỗi; tên riêng chỉ khớp khi đứng một
+        # mình. Không khớp chỉ bằng họ hoặc tên riêng + họ lạ.
         for entry in jp_index:
             key, sid, kind = _entry_parts(entry)
             if kind in ("full", "name", "personal") and key == jp:
