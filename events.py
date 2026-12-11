@@ -8,6 +8,7 @@ import config
 import endpoint_profiles
 import gifts
 import intimacy
+import mention_map
 from attachments import process_attachments
 from client import bot, db
 from commands import handle_command
@@ -400,6 +401,7 @@ async def on_message(message: discord.Message):
     if message.author.id == bot.user.id:
         return
 
+    mention_map.remember_message(message)
     content = message.clean_content.strip()
     is_mention = bot.user in message.mentions
     is_prefix = content.startswith(config.BOT_PREFIX)

@@ -15,6 +15,7 @@ from context import build_messages_from_channel
 from formatting import cut_partial_tag, scan_thought, split_message
 import intimacy
 import memories
+import mention_map
 import outfits
 from logger import logger
 from tools import TOOLS_SCHEMA, execute_tool_call, refresh_outfit_schema, refresh_scene_schema
@@ -22,6 +23,7 @@ from affection import affection
 import endpoint_profiles
 
 IGNORE_REPLY = "<!-- ignore -->"
+_ALLOWED_MENTIONS = discord.AllowedMentions(users=True, roles=False, everyone=False)
 
 
 def _speaker_prefix_re():
@@ -193,13 +195,14 @@ async def _safe_send(channel, content, reply_message=None, on_first_send=None, s
     Returns:
         bool - True nếu gửi thành công, False nếu thất bại
     """
+    content = mention_map.hydrate(content, getattr(channel, "id", 0))
     if on_first_send is not None:
         on_first_send()
         on_first_send = None
     
     if reply_message is not None:
         try:
-            msg = await reply_message.reply(content)
+            msg = await reply_message.reply(content, allowed_mentions=_ALLOWED_MENTIONS)
             if state is not None:
                 state["last_message"] = msg
             return True
@@ -211,7 +214,7 @@ async def _safe_send(channel, content, reply_message=None, on_first_send=None, s
                 )
                 # Retry without message reference
                 try:
-                    msg = await channel.send(content)
+                    msg = await channel.send(content, allowed_mentions=_ALLOWED_MENTIONS)
                     if state is not None:
                         state["last_message"] = msg
                     # Reset reply_message sau khi retry thành công
@@ -224,7 +227,7 @@ async def _safe_send(channel, content, reply_message=None, on_first_send=None, s
                 return False
     else:
         try:
-            msg = await channel.send(content)
+            msg = await channel.send(content, allowed_mentions=_ALLOWED_MENTIONS)
             if state is not None:
                 state["last_message"] = msg
             return True
@@ -267,8 +270,10 @@ def _fence_count(line: str) -> int:
     return len(_CODE_FENCE_RE.findall(line))
 
 
-async def _send_part(channel, content, send_state: dict, file=None) -> bool:
+async def _send_part(channel, content, send_state: dict, file=None, hydrate: bool = True) -> bool:
     """Gửi 1 phần nội dung (reply cho tin đầu, sau đó gửi thường)."""
+    if hydrate and content:
+        content = mention_map.hydrate(content, getattr(channel, "id", 0))
     if send_state.get("on_first_send") is not None:
         send_state["on_first_send"]()
         send_state["on_first_send"] = None
@@ -277,9 +282,9 @@ async def _send_part(channel, content, send_state: dict, file=None) -> bool:
     if reply_message is not None:
         try:
             if file is not None:
-                msg = await reply_message.reply(content=content or None, file=file)
+                msg = await reply_message.reply(content=content or None, file=file, allowed_mentions=_ALLOWED_MENTIONS)
             else:
-                msg = await reply_message.reply(content)
+                msg = await reply_message.reply(content, allowed_mentions=_ALLOWED_MENTIONS)
             send_state["last_message"] = msg
             return True
         except discord.errors.HTTPException as e:
@@ -292,9 +297,9 @@ async def _send_part(channel, content, send_state: dict, file=None) -> bool:
             )
     try:
         if file is not None:
-            msg = await channel.send(content=content or None, file=file)
+            msg = await channel.send(content=content or None, file=file, allowed_mentions=_ALLOWED_MENTIONS)
         else:
-            msg = await channel.send(content)
+            msg = await channel.send(content, allowed_mentions=_ALLOWED_MENTIONS)
         send_state["last_message"] = msg
         return True
     except Exception as e:
@@ -317,8 +322,15 @@ async def _flush_code_block(channel, send_state: dict) -> bool:
         body = body_match.group(1) if body_match else text
         filename = _code_filename(lang)
         file = discord.File(io.BytesIO(body.encode("utf-8")), filename=filename)
-        return await _send_part(channel, "", send_state, file=file)
-    return await _send_part(channel, text, send_state)
+        return await _send_part(channel, "", send_state, file=file, hydrate=False)
+    return await _send_part(channel, text, send_state, hydrate=False)
+
+
+async def _send_text(channel, content):
+    return await channel.send(
+        mention_map.hydrate(content, getattr(channel, "id", 0)),
+        allowed_mentions=_ALLOWED_MENTIONS,
+    )
 
 
 async def _flush_lines(channel, buf: str, send_state: dict) -> tuple[str, bool]:
@@ -810,7 +822,7 @@ async def call_model(
                                 else:
                                     send_state["reply_message"] = None  # Reset sau khi retry thành công
                             else:
-                                send_state["last_message"] = await channel.send(part)
+                                send_state["last_message"] = await _send_text(channel, part)
                         sent_any = True
                     # Fallback: nếu suốt quá trình stream chưa gửi được gì (vd model chỉ
                     # trả <think> không đóng thẻ, hoặc nội dung rỗng) thì gửi nguyên câu
@@ -834,7 +846,7 @@ async def call_model(
                                 else:
                                     send_state["reply_message"] = None  # Reset sau khi retry thành công
                             else:
-                                await channel.send(part)
+                                await _send_text(channel, part)
                 logger.info(
                     "call_model xong sau %d vòng lặp, len(reply)=%d",
                     iteration + 1, len(final_reply),
@@ -862,7 +874,7 @@ async def call_model(
                             else:
                                 send_state["reply_message"] = None  # Reset sau khi retry thành công
                         else:
-                            await channel.send(part)
+                            await _send_text(channel, part)
                     sent_any = True
 
             tool_calls = [
@@ -929,7 +941,7 @@ async def call_model(
                     if not await _safe_send(channel, part, reply_message, on_first_send):
                         reply_message = None
                 else:
-                    await channel.send(part)
+                    await _send_text(channel, part)
         return fallback_reply, messages, False, scene_outfit_tagged_any
     finally:
         # Đảm bảo typing luôn được tắt, dù thành công, lỗi, hay return sớm ở đâu.
