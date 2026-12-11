@@ -4,6 +4,8 @@ import json, re, time, unicodedata, uuid
 from pathlib import Path
 import discord
 from client import db
+import config
+import outfit_ai
 
 SETTING_KEY = "outfit:state"
 DEFAULT_KEY = "uniform"
@@ -15,6 +17,8 @@ PRESETS = json.loads(
     (Path(__file__).parent / "outfits" / "presets.json").read_text(encoding="utf-8")
 )
 _tool_last = {}
+_ai_last = {}
+AI_COOLDOWN_SECONDS = 15
 _scene_outfits = {}
 
 _SCENE_TAG_RE = re.compile(
@@ -166,7 +170,7 @@ async def set_inline(uid, desc):
     s = await get_state(uid); s["current"] = {"type":"inline","desc":desc}; await save_state(uid,s)
     return None
 
-async def add_custom(uid, name, desc):
+async def add_custom(uid, name, desc, equip=True):
     name, desc = sanitize(name, MAX_NAME), sanitize(desc)
     if not name or not desc: return "Tên và mô tả không được trống.", ""
     s = await get_state(uid)
@@ -174,7 +178,9 @@ async def add_custom(uid, name, desc):
     if any(_key(c["name"]) == _key(name) for c in s["custom"]): return "Tên preset này đã có rồi.", ""
     cid = uuid.uuid4().hex[:8]
     s["custom"].append({"id":cid,"name":name,"desc":desc,"created_at":int(time.time())})
-    s["current"] = {"type":"custom","id":cid}; await save_state(uid,s)
+    if equip:
+        s["current"] = {"type":"custom","id":cid}
+    await save_state(uid,s)
     return None, cid
 
 async def edit_custom(uid, cid, name, desc):
@@ -208,6 +214,22 @@ async def _auto_name(state):
     used = {_key(c["name"]) for c in state["custom"]}; n = 1
     while _key(f"Tự chọn {n}") in used: n += 1
     return f"Tự chọn {n}"
+
+def _unique_ai_name(state, name):
+    base = sanitize(name, MAX_NAME) or "AI Outfit"
+    used = {_key(c["name"]) for c in state.get("custom", [])}
+    used |= {_key(p["name"]) for p in PRESETS.values()}
+    used |= {_key(k) for k in PRESETS}
+    if _key(base) not in used:
+        return base
+    n = 2
+    while True:
+        suffix = f" {n}"
+        cut = max(1, MAX_NAME - len(suffix))
+        candidate = (base[:cut].rstrip() + suffix)[:MAX_NAME]
+        if _key(candidate) not in used:
+            return candidate
+        n += 1
 
 async def quick_set(uid, desc):
     desc = sanitize(desc)
@@ -277,6 +299,221 @@ def _public_desc(desc, lust):
 def _short_desc(text, limit=3500):
     text = str(text or "")
     return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+def _ai_cooldown(uid):
+    now = time.time()
+    last = _ai_last.get(uid, 0)
+    if now - last < AI_COOLDOWN_SECONDS:
+        return False, int(AI_COOLDOWN_SECONDS - (now - last)) + 1
+    _ai_last[uid] = now
+    return True, 0
+
+def _channel_nsfw(channel):
+    if channel is None:
+        return False
+    try:
+        value = getattr(channel, "nsfw", False)
+        if callable(value):
+            value = value()
+        if value:
+            return True
+    except Exception:
+        pass
+    try:
+        fn = getattr(channel, "is_nsfw", None)
+        if callable(fn):
+            return bool(fn())
+    except Exception:
+        pass
+    return False
+
+def _is_image_attachment(a):
+    ct = (getattr(a, "content_type", "") or "").lower()
+    if ct.startswith("image/"):
+        return True
+    url = (getattr(a, "url", "") or "").split("?")[0].lower()
+    return url.endswith((".png", ".jpg", ".jpeg", ".webp", ".gif"))
+
+async def _read_first_image(attachments):
+    for a in attachments or []:
+        if not _is_image_attachment(a):
+            continue
+        size = int(getattr(a, "size", 0) or 0)
+        if size > 8 * 1024 * 1024:
+            return None, None, "Ảnh tham khảo quá lớn (tối đa 8MB)."
+        try:
+            data = await a.read()
+        except Exception:
+            continue
+        mime = (getattr(a, "content_type", "") or "image/jpeg").lower()
+        if not mime.startswith("image/"):
+            mime = "image/jpeg"
+        return data, mime, None
+    return None, None, None
+
+async def _message_image(message):
+    data, mime, err = await _read_first_image(getattr(message, "attachments", []) or [])
+    if data or err:
+        return data, mime, err
+    ref = getattr(message, "reference", None)
+    if ref is None:
+        return None, None, None
+    resolved = getattr(ref, "resolved", None)
+    if resolved is None:
+        mid = getattr(ref, "message_id", None)
+        if mid:
+            try:
+                resolved = await message.channel.fetch_message(mid)
+            except Exception:
+                resolved = None
+    if resolved is None:
+        return None, None, None
+    return await _read_first_image(getattr(resolved, "attachments", []) or [])
+
+def _ai_embed(uid, draft, idea):
+    e = discord.Embed(
+        title="🪄 AI Outfit Draft",
+        description=(
+            f"**Tên preset:** `{draft['name']}`\n\n"
+            f"**Mô tả:**\n{_short_desc(draft['description'], 3500)}"
+        ),
+        color=0xC77DFF,
+    )
+    e.set_footer(text="Chưa lưu. Kiểm tra rồi bấm Lưu & mặc / Chỉ lưu để xác nhận.")
+    return e
+
+class AIDraftView(discord.ui.View):
+    def __init__(self, uid, idea, draft, image_desc=""):
+        super().__init__(timeout=300)
+        self.uid = uid
+        self.idea = idea
+        self.draft = draft
+        self.image_desc = image_desc
+
+    def _embed(self):
+        return _ai_embed(self.uid, self.draft, self.idea)
+
+    @discord.ui.button(label="Lưu & mặc", emoji="✅", style=discord.ButtonStyle.success)
+    async def save_equip(self, it, button):
+        if not await _owner_ok(it, self.uid):
+            return
+        await it.response.defer()
+        err, _cid = await add_custom(self.uid, self.draft["name"], self.draft["description"], equip=True)
+        if err:
+            await it.followup.send(err, ephemeral=True)
+            return
+        if getattr(it, "channel", None) is not None:
+            reset_scene_outfit(it.channel.id)
+        await it.edit_original_response(content=f"Đã lưu và mặc **{self.draft['name']}**.", embed=None, view=None)
+
+    @discord.ui.button(label="Chỉ lưu", emoji="💾", style=discord.ButtonStyle.secondary)
+    async def save_only(self, it, button):
+        if not await _owner_ok(it, self.uid):
+            return
+        await it.response.defer()
+        err, _cid = await add_custom(self.uid, self.draft["name"], self.draft["description"], equip=False)
+        if err:
+            await it.followup.send(err, ephemeral=True)
+            return
+        await it.edit_original_response(content=f"Đã lưu **{self.draft['name']}** (chưa mặc).", embed=None, view=None)
+
+    @discord.ui.button(label="Tạo lại", emoji="🔁", style=discord.ButtonStyle.primary)
+    async def regenerate(self, it, button):
+        if not await _owner_ok(it, self.uid):
+            return
+        await it.response.defer()
+        state = await get_state(self.uid)
+        base = resolve_state(state)
+        err, draft = await outfit_ai.generate_draft(
+            self.idea, bot_name="Kei",
+            base_outfit=f"{base['label']}: {base['desc']}",
+            image_desc=self.image_desc,
+            nsfw=_channel_nsfw(it.channel),
+        )
+        if err:
+            await it.followup.send(err, ephemeral=True)
+            return
+        draft["name"] = _unique_ai_name(state, draft["name"])
+        self.draft = draft
+        await it.edit_original_response(embed=self._embed(), view=self)
+
+    @discord.ui.button(label="Huỷ", emoji="✖️", style=discord.ButtonStyle.danger)
+    async def cancel(self, it, button):
+        if not await _owner_ok(it, self.uid):
+            return
+        await it.response.edit_message(content="Đã huỷ draft.", embed=None, view=None)
+
+class AIDraftModal(discord.ui.Modal, title="AI tạo preset trang phục"):
+    idea = discord.ui.TextInput(
+        label="Ý tưởng trang phục",
+        style=discord.TextStyle.paragraph,
+        placeholder="VD: hoodie mèo đen + chân váy + sneaker...",
+        max_length=1500,
+    )
+
+    def __init__(self, panel):
+        super().__init__()
+        self.panel = panel
+
+    async def on_submit(self, it):
+        if it.user.id != self.panel.uid:
+            await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True)
+            return
+        ok, wait = _ai_cooldown(self.panel.uid)
+        if not ok:
+            await it.response.send_message(f"Đợi {wait}s nữa rồi thử lại nha.", ephemeral=True)
+            return
+        await it.response.defer()
+        state = await get_state(self.panel.uid)
+        base = resolve_state(state)
+        err, draft = await outfit_ai.generate_draft(
+            str(self.idea), bot_name="Kei",
+            base_outfit=f"{base['label']}: {base['desc']}",
+            nsfw=_channel_nsfw(it.channel),
+        )
+        if err:
+            await it.followup.send(err, ephemeral=True)
+            return
+        draft["name"] = _unique_ai_name(state, draft["name"])
+        await it.followup.send(embed=_ai_embed(self.panel.uid, draft, str(self.idea)), view=AIDraftView(self.panel.uid, str(self.idea), draft))
+
+async def start_ai_draft(message, idea):
+    uid = message.author.id
+    idea = " ".join(str(idea or "").split())
+    image_bytes, image_mime, image_err = await _message_image(message)
+    if image_err:
+        await message.channel.send(image_err)
+        return
+    if not idea and not image_bytes:
+        await message.channel.send(f"Dùng: `{config.BOT_PREFIX} outfit ai <ý tưởng>` (có thể đính kèm ảnh) — VD: `{config.BOT_PREFIX} outfit ai hoodie mèo đen + chân váy`.")
+        return
+    ok, wait = _ai_cooldown(uid)
+    if not ok:
+        await message.channel.send(f"Đợi {wait}s nữa rồi thử lại nha.")
+        return
+    msg = await message.channel.send("🪄 Đang phân tích ảnh tham khảo..." if image_bytes else "🪄 Đang tạo draft outfit...")
+    image_desc = ""
+    nsfw = _channel_nsfw(message.channel)
+    if image_bytes:
+        err, image_desc = await outfit_ai.describe_image(image_bytes, image_mime, nsfw=nsfw)
+        if err:
+            await msg.edit(content=err)
+            return
+        await msg.edit(content="🪄 Đang tạo draft outfit...")
+    state = await get_state(uid)
+    base = resolve_state(state)
+    err, draft = await outfit_ai.generate_draft(
+        idea, bot_name="Kei",
+        base_outfit=f"{base['label']}: {base['desc']}",
+        image_desc=image_desc,
+        nsfw=nsfw,
+    )
+    if err:
+        await msg.edit(content=err)
+        return
+    state = await get_state(uid)
+    draft["name"] = _unique_ai_name(state, draft["name"])
+    await msg.edit(content=None, embed=_ai_embed(uid, draft, idea), view=AIDraftView(uid, idea, draft, image_desc=image_desc))
 
 def _panel_embed(state, lust=0):
     c = resolve_state(state)
@@ -348,8 +585,11 @@ class OutfitView(discord.ui.View):
         self.add_item(OutfitSelect(uid, state))
         for label, emoji, style, cb in (("Thêm","➕",discord.ButtonStyle.success,self._add),("Sửa","✏️",discord.ButtonStyle.primary,self._edit),("Xoá","🗑️",discord.ButtonStyle.danger,self._delete),("Reset","↩️",discord.ButtonStyle.secondary,self._reset),("Đóng","✖️",discord.ButtonStyle.secondary,self._close)):
             b = discord.ui.Button(label=label, emoji=emoji, style=style); b.callback = cb; self.add_item(b)
+        b = discord.ui.Button(label="AI tạo", emoji="🪄", style=discord.ButtonStyle.success, row=2)
+        b.callback = self._ai
+        self.add_item(b)
         if back_view is not None:
-            b = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary, row=2)
+            b = discord.ui.Button(label="↩️ Quay lại cấu hình", style=discord.ButtonStyle.secondary, row=3)
             b.callback = self._back_to_config
             self.add_item(b)
     async def _refresh_view(self, it):
@@ -361,6 +601,8 @@ class OutfitView(discord.ui.View):
         await it.response.edit_message(content=None, embed=self.back_view.render_embed(), view=self.back_view)
     async def _add(self, it):
         if await _owner_ok(it, self.uid): await it.response.send_modal(AddOutfitModal(self))
+    async def _ai(self, it):
+        if await _owner_ok(it, self.uid): await it.response.send_modal(AIDraftModal(self))
     async def _edit(self, it):
         if not await _owner_ok(it, self.uid): return
         s = await get_state(self.uid); c = resolve_state(s)
@@ -393,6 +635,9 @@ async def open_panel(interaction, uid, back_view=None):
 async def handle(message, arg):
     arg = (arg or "").strip(); low = arg.lower(); uid = message.author.id
     if not arg or low in ("menu","list","panel"): await send_panel(message); return
+    if low == "ai" or low.startswith("ai "):
+        await start_ai_draft(message, arg[3:].strip())
+        return
     if low == "reset": await reset(uid); await message.channel.send("Đã quay lại đồng phục Millennium mặc định."); return
     if low.startswith("set "): await message.channel.send(await quick_set(uid, arg[4:])); return
     key = find_preset(arg)
