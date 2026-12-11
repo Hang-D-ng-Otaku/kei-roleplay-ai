@@ -43,7 +43,7 @@ async def _get_reply_context(message: discord.Message) -> str | None:
             logger.debug("Không lấy được message được reply: %s", reference.message_id)
             return None
 
-    content = referenced.content.strip()
+    content = referenced.clean_content.strip()
     if not content:
         content = "(tin nhắn không có nội dung văn bản)"
     return f"{referenced.author.display_name}: {content}"
