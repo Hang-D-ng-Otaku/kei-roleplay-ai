@@ -629,10 +629,11 @@ async def call_model(
                 await db.save_reasoning(author.id, channel.id, reasoning)
                 logger.debug("Đã lưu reasoning cho channel=%s (%d ký tự)", channel.id, len(reasoning))
 
-            # Tag đổi trang phục tạm theo cảnh do model chính phát ra. Tag không bao giờ
-            # hiện ra Discord; state được giữ theo channel và tự hết hạn.
-            clean_content, _scene_tagged = outfits.apply_scene_outfit_tags(
-                clean_content, channel.id, turn_id=message_id
+            # Tag đổi trang phục do model chính phát ra. <outfit_scene> là override
+            # tạm theo channel; <outfit_reset/> có thể đưa preset đã lưu về default.
+            # Tag không bao giờ hiện ra Discord.
+            clean_content, _scene_tagged = await outfits.apply_scene_outfit_tags(
+                clean_content, channel.id, turn_id=message_id, uid=author.id
             )
             scene_outfit_tagged_any = scene_outfit_tagged_any or _scene_tagged
 
