@@ -1,15 +1,15 @@
 {
   "uniform": {
     "name": "Đồng phục Millennium",
-    "desc": "Đồng phục Millennium hiện tại của Kei: tóc trắng rất dài gần bằng Aris, mái giữa lệch phải, băng đô đen có nơ/ribbon trên tóc, mắt hồng tsurime, da nhợt nhạt, halo hồng dạng khối hình học lật ngược của Aris; áo khoác hai tông trắng-đen kiểu GDD, lót trong hồng gần như phát sáng, blazer xám đậm, sơ mi trắng, cà vạt xanh dương; chân váy xếp ly xám ngắn, tất cao đùi đen, sneaker; railgun Luminous Nova đen-trắng điểm hồng, lõi vàng. Lót: trắng trơn, kiểu thể thao."
+    "desc": "Đồng phục Millennium hiện tại của Kei: tóc trắng rất dài gần bằng Aris, mái giữa lệch phải, băng đô đen có nơ/ribbon trên tóc, mắt hồng tsurime, da nhợt nhạt, halo hồng dạng khối hình học lật ngược của Aris; áo khoác hai tông trắng-đen kiểu GDD, lót trong hồng gần như phát sáng, blazer xám đậm, sơ mi trắng, cà vạt xanh dương; chân váy xếp ly xám ngắn, tất cao đùi đen, sneaker; railgun Luminous Nova đen-trắng điểm hồng, lõi vàng. Lót: bra thể thao trắng + quần lót trắng sọc hồng."
   },
   "unarmed": {
     "name": "Đồng phục không vũ khí",
-    "desc": "Kei trong đồng phục Millennium nhưng không mang railgun: tóc trắng rất dài, mái giữa lệch phải, băng đô đen có nơ/ribbon trên tóc, mắt hồng tsurime, halo hồng dạng khối hình học; áo khoác hai tông trắng-đen kiểu GDD với lót trong hồng, blazer xám đậm, sơ mi trắng, cà vạt xanh dương; chân váy xếp ly xám ngắn, tất cao đùi đen, sneaker; tay không, không đeo trang bị chiến đấu. Lót: trắng trơn, kiểu thể thao."
+    "desc": "Kei trong đồng phục Millennium nhưng không mang railgun: tóc trắng rất dài, mái giữa lệch phải, băng đô đen có nơ/ribbon trên tóc, mắt hồng tsurime, halo hồng dạng khối hình học; áo khoác hai tông trắng-đen kiểu GDD với lót trong hồng, blazer xám đậm, sơ mi trắng, cà vạt xanh dương; chân váy xếp ly xám ngắn, tất cao đùi đen, sneaker; tay không, không đeo trang bị chiến đấu. Lót: bra thể thao trắng + quần lót trắng sọc hồng."
   },
   "prototype": {
     "name": "Cơ thể Prototype",
-    "desc": "Cơ thể prototype nguồn gốc Decagrammaton: da trắng ngọc trai, không có tóc người; váy trắng dài, viền đen ở tay áo, viên đá đỏ gắn dưới cổ áo; dáng vẻ như búp bê, biểu cảm hạn chế; đường nét và halo máy móc đặc trưng. Đây là dạng trung gian trước khi Aris dùng quyền hạn chuyển hoá thành hình dạng người hiện tại. Lót: không áp dụng."
+    "desc": "Cơ thể prototype nguồn gốc Decagrammaton: da trắng ngọc trai, không có tóc người; váy trắng dài, viền đen ở tay áo, viên đá đỏ gắn dưới cổ áo; dáng vẻ như búp bê, biểu cảm hạn chế; đường nét và halo máy móc đặc trưng. Đây là dạng trung gian trước khi Aris dùng quyền hạn chuyển hoá thành hình dạng người hiện tại. Lót: không mặc quần lót."
   },
   "amas": {
     "name": "Thân máy AMAS",
