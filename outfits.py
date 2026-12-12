@@ -72,6 +72,21 @@ def reset_scene_outfit(channel_id):
         return False
     return _scene_outfits.pop(int(channel_id), None) is not None
 
+_CATGIRL_MARKERS = ("tai meo", "cat ear", "catgirl", "cat girl")
+
+def _catgirl_mode_block(label, desc, key=None):
+    text = _key(f"{label} {desc}")
+    if key != "uniform_cat" and not any(marker in text for marker in _CATGIRL_MARKERS):
+        return ""
+    return (
+        "\n[Catgirl mode - BẮT BUỘC]\n"
+        "- Kei đang mặc bộ có tai mèo. Kei có hành vi/âm thanh mèo nhẹ: thỉnh thoảng chèn \"nya\", \"meow\", \"mrrp\", \"nyaa~\", tiếng gừ \"grrr...\", \"purr\"; tai mèo giật/nhúc nhích theo cảm xúc.\n"
+        "- Lượt bình thường hoặc trêu đùa: có ít nhất 1 tín hiệu mèo (âm thanh hoặc tai giật). Không cần câu nào cũng có; tối đa 1-2 âm thanh mèo mỗi lượt, tránh lặp.\n"
+        "- Khi nghiêm túc/nguy hiểm/đau buồn: giảm hoặc bỏ âm thanh mèo, có thể chỉ còn phản ứng tai; vẫn giữ đúng Kei tsundere, lạnh lùng, càu, không đổi thành giọng dễ thương trơn.\n"
+        "- CẤM thêm đuôi mèo; CẤM gọi Sensei là \"chủ nhân\" trừ khi Sensei yêu cầu rõ; vẫn xưng \"em\" và gọi đúng \"Sensei/thầy/cô/chị\" theo quy tắc.\n"
+        "- Âm thanh mèo phải nằm trong thoại, không thay toàn bộ câu và không dùng để né trả lời."
+    )
+
 def scene_prompt_block(channel_id):
     item = get_scene_outfit(channel_id)
     if not item:
@@ -83,6 +98,7 @@ def scene_prompt_block(channel_id):
         "</outfit>\n"
         "[Giữ nguyên trang phục này cho các lượt tiếp theo; chỉ đổi khi cảnh thay đổi thật "
         "hoặc có tag reset. Khi cập nhật, ghi TOÀN BỘ bộ đồ đang mặc, không chỉ phần vừa thay đổi. Nếu một phần không mặc gì, ghi rõ 'không mặc ...'; nếu khỏa thân hoàn toàn ghi rõ 'đang khỏa thân hoàn toàn'.]"
+        + _catgirl_mode_block("", item["desc"])
     )
 
 def apply_scene_outfit_tags(text, channel_id, turn_id=None, apply=True):
@@ -208,7 +224,10 @@ async def build_prompt_block(uid, channel_id=None):
     if scene:
         return scene
     c = await get_current(uid)
-    return "<outfit>\nTrang phục hiện tại: " + c["label"] + "\nMô tả: " + c["desc"] + "\n</outfit>"
+    return (
+        "<outfit>\nTrang phục hiện tại: " + c["label"] + "\nMô tả: " + c["desc"] + "\n</outfit>"
+        + _catgirl_mode_block(c["label"], c["desc"], c.get("key"))
+    )
 
 async def _auto_name(state):
     used = {_key(c["name"]) for c in state["custom"]}; n = 1
