@@ -98,7 +98,7 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 `{config.BOT_PREFIX} action` - Bật/tắt mô tả hành động bằng \*...\*
 `{config.BOT_PREFIX} lust reset` - Reset Lust về 0 (manual)
 `{config.BOT_PREFIX} arousal reset [@user]` - Reset arousal (hưng phấn) về 0; kèm @user nếu là admin
-`{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond lên 60 + cộng Lust; Bond tăng x2.5, dễ chủ động 18+ hơn. Tắt KHÔNG mất tiến độ đã gain)
+`{config.BOT_PREFIX} speedrun` - Bật/tắt speedrun mode (lần đầu bật: Bond tối thiểu 60, Lust tối thiểu lv8; Bond tăng x2.5, 18+ mở ngay, phù hợp thỏa mãn nhanh. Tắt KHÔNG mất tiến độ đã gain)
 `{config.BOT_PREFIX} gift` - Tặng quà cho Kei (dropdown, `gift <món>` hoặc quà tự chọn)
 `{config.BOT_PREFIX} outfit` - Tủ đồ: đổi preset, thêm/sửa/xoá trang phục tự chọn (mô tả cả bộ, không chỉ phụ kiện)
 `{config.BOT_PREFIX} outfit ai <ý tưởng>` - AI tạo draft trang phục từ ý tưởng/ảnh, xem trước rồi xác nhận lưu/mặc (không tự tạo; tự nhận kênh SFW/NSFW)
@@ -1906,14 +1906,23 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
                 )
             else:
                 lines.append(f"Bond hiện tại {result['bond']:.1f} giữ nguyên.")
-            if result.get("bonus_applied"):
+            if result.get("lust_floor_applied"):
                 lines.append(
-                    f"Lust nền +{int(config.SPEEDRUN_LUST_BONUS)} "
+                    f"Lust nền tối thiểu lv{int(config.SPEEDRUN_LUST_FLOOR)} "
                     f"(lv{result['lust_before']} → lv{result['lust_after']})."
                 )
+            else:
+                lines.append(
+                    f"Lust nền hiện tại lv{result['lust']} "
+                    f"(mức tối thiểu khi bật speedrun: lv{int(config.SPEEDRUN_LUST_FLOOR)})."
+                )
             lines.append(
-                f"Từ giờ Bond tăng nhanh hơn (x{config.SPEEDRUN_BOND_MULT}) và ngưỡng Bond cho phép "
+                f"Từ giờ Bond tăng nhanh hơn (x{config.SPEEDRUN_BOND_MULT}), ngưỡng Bond cho phép "
                 f"chủ động 18+ hạ xuống {int(config.SPEEDRUN_NSFW_BOND_THRESHOLD)}."
+            )
+            lines.append(
+                "Bật speedrun là đủ điều kiện 18+ ngay, dành cho Sensei muốn thỏa mãn nhanh; "
+                "không cần dạo đầu dài."
             )
             lines.append(
                 "Lưu ý: tắt speedrun **KHÔNG** làm giảm Bond/Lust đã có — phần đã tăng là không thể hoàn tác, "
@@ -2037,7 +2046,10 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
             parts.append("☕ **Lý do:**\n" + "\n".join(why_lines))
         parts.append(f"💕 **Bond** — {bond_bar} {bond:.1f}/100\n- {bond_rank}")
         if await affection.is_speedrun(message.author.id):
-            parts.append("⚡ **Speedrun mode: ON** — Bond tăng nhanh, Lust & arousal dễ lên hơn.")
+            parts.append(
+                f"⚡ **Speedrun mode: ON** — 18+ mở ngay, Bond tăng nhanh, "
+                f"Lust tối thiểu lv{int(config.SPEEDRUN_LUST_FLOOR)}."
+            )
         if vec:
             top = sorted(vec.items(), key=lambda kv: -kv[1])[:5]
             parts.append("📊 **Chi tiết:** " + " · ".join(

@@ -429,8 +429,9 @@ RESPONSE_LENGTH_PRESETS = {
 }
 SPEEDRUN_SETTING_KEY = "speedrun"
 SPEEDRUN_BONUS_APPLIED_KEY = "speedrun_bonus_applied"
+SPEEDRUN_LUST_FLOOR_APPLIED_KEY = "speedrun_lust_floor_v1"
 SPEEDRUN_BOND_START = 60.0
-SPEEDRUN_LUST_BONUS = 7
+SPEEDRUN_LUST_FLOOR = 8
 SPEEDRUN_BOND_MULT = 2.5
 SPEEDRUN_NSFW_BOND_THRESHOLD = 50.0
 
@@ -460,7 +461,7 @@ LUST_LEVEL_DESC = {
     7: "cuồng dâm, khó kiềm chế",
     8: "nghiện cảm giác, thèm được chạm",
     9: "thèm khát rõ rệt, gần như lúc nào cũng muốn",
-    10: "buông thả hoàn toàn, không còn giữ kẽ",
+    10: "dâm tính cực độ, rất khó kiềm chế, nhưng vẫn giữ nguyên tính cách",
 }
 LUST_TAG_MAX = 1              # 1 tag chỉ đổi tối đa 1 cấp
 LUST_DAILY_CAP = 0           # legacy: đã bỏ cap cấp/ngày

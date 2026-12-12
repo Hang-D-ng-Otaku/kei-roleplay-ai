@@ -35,7 +35,7 @@ from config import (
     LUST_PROACTIVE_LEVEL,
     SPEEDRUN_BOND_MULT,
     SPEEDRUN_BOND_START,
-    SPEEDRUN_LUST_BONUS,
+    SPEEDRUN_LUST_FLOOR,
     SPEEDRUN_NSFW_BOND_THRESHOLD,
     TAG_DEDUPE_WINDOW,
 )
@@ -137,29 +137,41 @@ class AffectionManager:
         return result
 
     async def _apply_speedrun_bonus(self, user_id: int) -> dict:
-        """One-time boost when speedrun is first enabled (never re-applied)."""
+        """One-time speedrun setup: Bond floor + Lust floor (never re-applied)."""
         uid = int(user_id)
-        if await db.get_setting(uid, C.SPEEDRUN_BONUS_APPLIED_KEY) == "1":
-            return {"bonus_applied": False, "bond_raised": False}
+        bonus_done = await db.get_setting(uid, C.SPEEDRUN_BONUS_APPLIED_KEY) == "1"
+        floor_done = await db.get_setting(uid, C.SPEEDRUN_LUST_FLOOR_APPLIED_KEY) == "1"
         bond_before = _bond.get(uid)
-        bond_raised = bond_before < SPEEDRUN_BOND_START
-        if bond_raised:
-            await _bond.set_bond(uid, SPEEDRUN_BOND_START)
         lust_before = await _lust.get_lust_level(uid)
-        lust_after = min(int(LUST_MAX_LEVEL), lust_before + int(SPEEDRUN_LUST_BONUS))
-        if lust_after != lust_before:
-            await _lust.set_lust_level(uid, lust_after)
-        await db.set_setting(uid, C.SPEEDRUN_BONUS_APPLIED_KEY, "1")
+        bond_raised = False
+        lust_floor_applied = False
+
+        if not bonus_done:
+            bond_raised = bond_before < SPEEDRUN_BOND_START
+            if bond_raised:
+                await _bond.set_bond(uid, SPEEDRUN_BOND_START)
+            await db.set_setting(uid, C.SPEEDRUN_BONUS_APPLIED_KEY, "1")
+
+        if not floor_done:
+            lust_after = max(lust_before, min(int(LUST_MAX_LEVEL), int(SPEEDRUN_LUST_FLOOR)))
+            if lust_after != lust_before:
+                await _lust.set_lust_level(uid, lust_after)
+                lust_floor_applied = True
+            await db.set_setting(uid, C.SPEEDRUN_LUST_FLOOR_APPLIED_KEY, "1")
+        else:
+            lust_after = lust_before
+
         return {
-            "bonus_applied": True,
+            "bonus_applied": (not bonus_done) or (not floor_done),
             "bond_raised": bond_raised,
             "bond_before": bond_before,
             "lust_before": lust_before,
             "lust_after": lust_after,
+            "lust_floor_applied": lust_floor_applied,
         }
 
     async def _migrate_speedrun_bonus(self):
-        """Apply the one-time bonus to users who enabled speedrun before it existed."""
+        """Apply one-time Bond/Lust floors to users who enabled speedrun before they existed."""
         try:
             user_ids = await db.get_user_ids_with_setting(C.SPEEDRUN_SETTING_KEY, "1")
             for uid in user_ids:
@@ -519,6 +531,12 @@ class AffectionManager:
         lines = [ctx["bond_line"]]
         if ctx.get("speedrun"):
             lines.append("[Speedrun mode: ON]")
+            if nsfw:
+                lines.append(
+                    "Speedrun ON: người dùng muốn thỏa mãn nhanh. Nếu họ gợi ý/chủ động 18+, "
+                    "đi thẳng vào hành vi ngay, tối đa 1 nhịp tease, không kéo dài màn dạo đầu; "
+                    "vẫn giữ đúng tính cách/cách nói của nhân vật."
+                )
         if ctx.get("special"):
             lines.append(ctx["special"])
         if ctx.get("rel"):
@@ -561,7 +579,7 @@ class AffectionManager:
                         reason = "Lust nền cao"
                     lines.append(
                         f"{reason}: Có thể chủ động thả thính/đáp lại 18+ nếu đúng ngữ cảnh, "
-                        "giữ đúng nét tsundere/kiêu hãnh."
+                        "giữ đúng nét tsundere/kiêu hãnh của Kei; không đổi sang giọng ngọt trơn."
                     )
                 else:
                     lines.append(
