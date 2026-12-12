@@ -107,6 +107,21 @@ HELP_TEXT = f"""**Lệnh của Kei Bot** (prefix: `{config.BOT_PREFIX}`)
 
 """
 
+
+def _split_for_discord(text: str, limit: int = 1900) -> list[str]:
+    """Chia text dài thành nhiều tin nhắn dưới giới hạn 2000 ký tự của Discord."""
+    parts: list[str] = []
+    current = ""
+    for line in text.splitlines(keepends=True):
+        if current and len(current) + len(line) > limit:
+            parts.append(current.rstrip())
+            current = line
+        else:
+            current += line
+    if current.strip():
+        parts.append(current.rstrip())
+    return parts or [text[:limit]]
+
 def make_bar(val: float, max_val: float = 100.0, length: int = 10) -> str:
     val = max(0.0, min(val, max_val))
     filled = round((val / max_val) * length)
@@ -1752,7 +1767,8 @@ async def handle_command(message: discord.Message, user_text: str) -> bool:
         return True
 
     if lowered == "help":
-        await message.channel.send(HELP_TEXT)
+        for part in _split_for_discord(HELP_TEXT):
+            await message.channel.send(part)
         return True
 
     if lowered == "config":
