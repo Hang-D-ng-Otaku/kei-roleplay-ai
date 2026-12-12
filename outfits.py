@@ -233,7 +233,7 @@ def _unique_ai_name(state, name):
 
 async def quick_set(uid, desc):
     desc = sanitize(desc)
-    if not desc: return "Sensei chưa nhập mô tả trang phục."
+    if not desc: return "Sensei chưa nhập mô tả. Ghi từ đầu đến chân: tóc, áo, váy/quần, tất/giày, phụ kiện, màu/chất liệu, lót nếu có."
     s = await get_state(uid)
     for c in s["custom"]:
         if c["desc"] == desc:
@@ -379,7 +379,7 @@ def _ai_embed(uid, draft, idea):
         ),
         color=0xC77DFF,
     )
-    e.set_footer(text="Chưa lưu. Kiểm tra rồi bấm Lưu & mặc / Chỉ lưu để xác nhận.")
+    e.set_footer(text="Chưa lưu. Kiểm tra rồi bấm Lưu & mặc / Chỉ lưu để xác nhận. AI không có web search/fetch; muốn sát reference cụ thể thì gửi ảnh hoặc mô tả chi tiết hơn.")
     return e
 
 class AIDraftView(discord.ui.View):
@@ -445,9 +445,9 @@ class AIDraftView(discord.ui.View):
 
 class AIDraftModal(discord.ui.Modal, title="AI tạo preset trang phục"):
     idea = discord.ui.TextInput(
-        label="Ý tưởng trang phục",
+        label="Ý tưởng (AI không có web, cần ảnh/mô tả)",
         style=discord.TextStyle.paragraph,
-        placeholder="VD: hoodie mèo đen + chân váy + sneaker...",
+        placeholder="VD: áo hoodie đen, chân váy xám, tất đen, sneaker trắng...",
         max_length=1500,
     )
 
@@ -485,7 +485,7 @@ async def start_ai_draft(message, idea):
         await message.channel.send(image_err)
         return
     if not idea and not image_bytes:
-        await message.channel.send(f"Dùng: `{config.BOT_PREFIX} outfit ai <ý tưởng>` (có thể đính kèm ảnh) — VD: `{config.BOT_PREFIX} outfit ai hoodie mèo đen + chân váy`.")
+        await message.channel.send(f"Dùng: `{config.BOT_PREFIX} outfit ai <ý tưởng>` (có thể đính kèm ảnh). AI không có web search/fetch, nên muốn sát nhân vật/vật phẩm cụ thể thì gửi ảnh hoặc mô tả chi tiết — VD: `{config.BOT_PREFIX} outfit ai hoodie mèo đen + chân váy`.")
         return
     ok, wait = _ai_cooldown(uid)
     if not ok:
@@ -517,7 +517,7 @@ async def start_ai_draft(message, idea):
 
 def _panel_embed(state, lust=0):
     c = resolve_state(state)
-    e = discord.Embed(title="🎀 Tủ đồ của Kei", description=f"**Đang mặc:** {c['label']}\n{_short_desc(_public_desc(c['desc'], lust))}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn của riêng bạn (mô tả cả bộ đồ, không chỉ phụ kiện).", color=0xE88BB5)
+    e = discord.Embed(title="🎀 Tủ đồ của Kei", description=f"**Đang mặc:** {c['label']}\n{_short_desc(_public_desc(c['desc'], lust))}\n\nChọn preset bên dưới, hoặc thêm/sửa preset tự chọn. Khi nhập thủ công, mô tả từ đầu đến chân: tóc, áo, váy/quần, tất/giày, phụ kiện, màu sắc/chất liệu và lớp lót nếu có; càng chi tiết càng tốt, không chỉ món mới.", color=0xE88BB5)
     e.set_footer(text=f"Preset tự chọn: {len(state.get('custom', []))}/{MAX_CUSTOM}")
     return e
 
@@ -543,7 +543,7 @@ class OutfitSelect(discord.ui.Select):
 
 class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", placeholder="VD: Đồ đi học", max_length=MAX_NAME)
-    desc = discord.ui.TextInput(label="Mô tả trọn bộ trang phục", style=discord.TextStyle.paragraph, placeholder="Cả bộ đang mặc: tóc, áo, váy/quần, phụ kiện... (không chỉ phụ kiện mới)")
+    desc = discord.ui.TextInput(label="Mô tả trọn bộ (tóc→giày, màu, lót)", style=discord.TextStyle.paragraph, placeholder="Từ đầu đến chân: tóc, áo, váy/quần, tất/giày, phụ kiện, màu/chất liệu, lót...")
     def __init__(self, view): super().__init__(); self.panel = view
     async def on_submit(self, it):
         if it.user.id != self.panel.uid: await it.response.send_message("Không phải tủ đồ của bạn nha.", ephemeral=True); return
@@ -553,7 +553,7 @@ class AddOutfitModal(discord.ui.Modal, title="Thêm preset trang phục"):
 
 class EditOutfitModal(discord.ui.Modal, title="Sửa preset trang phục"):
     name = discord.ui.TextInput(label="Tên preset", max_length=MAX_NAME)
-    desc = discord.ui.TextInput(label="Mô tả trọn bộ trang phục", style=discord.TextStyle.paragraph, placeholder="Cả bộ đang mặc, không chỉ phần vừa đổi...")
+    desc = discord.ui.TextInput(label="Mô tả trọn bộ (tóc→giày, màu, lót)", style=discord.TextStyle.paragraph, placeholder="Sửa cả bộ: tóc, áo, váy/quần, tất/giày, phụ kiện, màu/chất liệu, lót...")
     def __init__(self, view, item):
         super().__init__(); self.panel = view; self.cid = item["id"]; self.name.default = item["name"]; self.desc.default = item["desc"]
     async def on_submit(self, it):
@@ -647,4 +647,4 @@ async def handle(message, arg):
     item = find_custom(await get_state(uid), arg)
     if item:
         err = await set_custom(uid, item["id"]); await message.channel.send(err or f"Đã đổi sang **{item['name']}**."); return
-    await message.channel.send("Không rõ preset. Dùng '!outfit' để mở tủ đồ, hoặc '!outfit set <mô tả cả bộ>' để mặc đồ tự chọn.")
+    await message.channel.send("Không rõ preset. Dùng '!outfit' để mở tủ đồ, hoặc '!outfit set <mô tả từ đầu đến chân: tóc, áo, váy/quần, tất/giày, phụ kiện, màu/chất liệu, lót>' để mặc đồ tự chọn.")

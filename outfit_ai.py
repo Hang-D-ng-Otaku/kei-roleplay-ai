@@ -29,6 +29,7 @@ Quy tắc bắt buộc:
 - Nếu ý tưởng nói rõ bỏ/không mặc một món (áo ngực, quần lót, giày...), ghi rõ "không mặc ..." trong description; KHÔNG giữ món đó từ outfit nền.
 - Nếu có "ảnh tham khảo", ưu tiên bám sát trang phục trong ảnh; dùng mô tả ảnh làm nguồn chính, chỉ thêm chi tiết hợp lý khi ảnh thiếu.
 - Giữ đúng nhân vật {bot_name}; không đổi tuổi, cơ thể, lore.
+- Bạn KHÔNG có web search, web fetch hoặc quyền truy cập asset/reference ngoài. Không được nói hay ngụ ý rằng đã tra web. Nếu ý tưởng nhắc tên nhân vật/tác phẩm/vật phẩm cụ thể mà không có ảnh/mô tả đủ, hãy tạo phiên bản gần nhất từ dữ kiện hiện có; không bịa chi tiết như đã tra cứu.
 - {nsfw_rule}
 - Nếu ý tưởng yêu cầu khỏa thân/nude, hãy chuyển thành trang phục gợi cảm thay thế (lingerie, bodysuit, swimsuit), không mô tả cơ thể trần.
 - Không bạo lực, không từ ngữ thô tục.
@@ -42,6 +43,8 @@ USER_PROMPT = """Outfit nền hiện tại (tham khảo, có thể giữ phần 
 {image_desc}
 
 Ý tưởng của người dùng: {idea}
+
+Lưu ý: bạn không có web search/web fetch/asset ngoài; chỉ dùng outfit nền, ảnh tham khảo và ý tưởng ở trên. Nếu thiếu dữ kiện, tạo phiên bản gần nhất, không bịa như đã tra cứu.
 
 Hãy tạo draft preset trang phục theo đúng JSON schema."""
 
