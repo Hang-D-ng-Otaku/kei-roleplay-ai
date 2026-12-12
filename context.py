@@ -658,7 +658,7 @@ async def build_messages_from_channel(
         text_part += (
             "\n\n[Trang phục - nhắc cuối lượt] Nếu lượt này có cởi/tuột/mặc lại/thay đồ và việc thay ĐÃ xảy ra trong lời kể, "
             "BẮT BUỘC kết thúc output bằng đúng 1 tag: <outfit_scene>mô tả TOÀN BỘ bộ đồ SAU khi thay "
-            "(chỉ các món đang MẶC trên người; không liệt kê đồ đã cởi/đang cầm, không tả tóc/cơ thể; nếu khỏa thân hoàn toàn thì ghi rõ 'đang khỏa thân hoàn toàn'), "
+            "(chỉ các món đang MẶC trên người; nếu một phần không mặc gì thì ghi rõ 'không mặc ...' thay vì bỏ trống; không liệt kê đồ đã cởi/đang cầm, không tả tóc/cơ thể; nếu khỏa thân hoàn toàn thì ghi rõ 'đang khỏa thân hoàn toàn'), "
             "KHÔNG copy nguyên bộ cũ, KHÔNG chỉ ghi món vừa bỏ</outfit_scene>. "
             "Nếu chỉ tease/ý định/sẽ thay ở lượt sau thì KHÔNG tag. Nếu đã mặc lại đồ mặc định thì dùng <outfit_reset/>."
         )

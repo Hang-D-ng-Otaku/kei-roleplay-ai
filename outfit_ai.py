@@ -26,6 +26,7 @@ Quy tắc bắt buộc:
 - name: tiếng Việt, ngắn gọn, tối đa 30 ký tự.
 - description: mô tả TOÀN BỘ bộ đồ từ đầu đến chân, khoảng 250-1200 ký tự; gồm tóc (nếu có đổi), áo, váy/quần, tất/giày, phụ kiện; thêm "lót: ..." ngắn gọn nếu phù hợp. Không chỉ tả phụ kiện mới.
 - Nếu ý tưởng không mô tả đủ, dùng "outfit nền" để giữ các phần không được nhắc tới; nếu ý tưởng thay đổi toàn bộ thì được phép thay, nhưng vẫn phải tả đủ từ đầu đến chân.
+- Nếu ý tưởng nói rõ bỏ/không mặc một món (áo ngực, quần lót, giày...), ghi rõ "không mặc ..." trong description; KHÔNG giữ món đó từ outfit nền.
 - Nếu có "ảnh tham khảo", ưu tiên bám sát trang phục trong ảnh; dùng mô tả ảnh làm nguồn chính, chỉ thêm chi tiết hợp lý khi ảnh thiếu.
 - Giữ đúng nhân vật {bot_name}; không đổi tuổi, cơ thể, lore.
 - {nsfw_rule}

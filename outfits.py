@@ -82,7 +82,7 @@ def scene_prompt_block(channel_id):
         f"{item['desc']}\n"
         "</outfit>\n"
         "[Giữ nguyên trang phục này cho các lượt tiếp theo; chỉ đổi khi cảnh thay đổi thật "
-        "hoặc có tag reset. Khi cập nhật, ghi TOÀN BỘ bộ đồ đang mặc, không chỉ phần vừa thay đổi.]"
+        "hoặc có tag reset. Khi cập nhật, ghi TOÀN BỘ bộ đồ đang mặc, không chỉ phần vừa thay đổi. Nếu một phần không mặc gì, ghi rõ 'không mặc ...'; nếu khỏa thân hoàn toàn ghi rõ 'đang khỏa thân hoàn toàn'.]"
     )
 
 def apply_scene_outfit_tags(text, channel_id, turn_id=None, apply=True):
