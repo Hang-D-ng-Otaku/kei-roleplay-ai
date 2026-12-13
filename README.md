@@ -1,3 +1,5 @@
+> **This fork is archived.** Active repository: **https://github.com/idoldange/kei-roleplay-ai**
+
 # Kei Roleplay AI
 
 A long-term-memory Discord roleplay bot that plays **Tendou Kei** from *Blue Archive*.
