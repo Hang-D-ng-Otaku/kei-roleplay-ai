@@ -839,7 +839,7 @@ class ConfigView(discord.ui.View):
         view.message = interaction.message
         await interaction.response.edit_message(content=view.render(), embed=None, view=view)
 
-    @discord.ui.button(label="Đóng", style=discord.ButtonStyle.secondary, row=1)
+    @discord.ui.button(label="Đóng", style=discord.ButtonStyle.secondary, row=2)
     async def close_panel(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.edit_message(
             content="Đã đóng bảng cấu hình.", embed=None, view=None
