@@ -19,7 +19,7 @@ from affection import affection
 
 _MODEL_HELP_LINE = f"`{config.BOT_PREFIX} model` - Đổi model AI của riêng bạn (dropdown)\n"
 _CONFIG_HELP_LINE = (
-    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, giới tính, identity, độ dài/max token output, nội dung 18+, hành động\n"
+    f"`{config.BOT_PREFIX} config` - Mở bảng cấu hình: model, provider, trang phục, giới tính, identity, độ dài/max token output, số turn lịch sử, nội dung 18+, hành động\n"
 )
 
 _MOOD_VI = {
@@ -600,6 +600,21 @@ def _max_tokens_help(value: int) -> str:
     return "Rất dài — bot có thể viết dài hơn và tốn thời gian hơn."
 
 
+def _history_turns_value(raw) -> int:
+    return config.history_turns_value(raw)
+
+
+def _history_turns_help(value: int) -> str:
+    value = _history_turns_value(value)
+    if value <= 15:
+        return "Ngắn — ít context, phản hồi nhanh, dễ quên chuyện cũ."
+    if value <= 20:
+        return "Mặc định — cân bằng giữa context và tốc độ."
+    if value <= 30:
+        return "Dài — nhớ nhiều diễn biến hơn, tốn token hơn."
+    return "Rất dài — hợp RP dài; có thể chậm và dễ loãng context."
+
+
 _GENDER_LABELS = {"male": "Nam", "female": "Nữ", "unknown": "Không rõ"}
 _GENDER_HELP = {
     "male": "Bot dùng đại từ nam khi phù hợp. Chỉ áp dụng cho bạn, không phải nhân vật BA/OC.",
@@ -632,6 +647,7 @@ async def _settings_state(user_id: int) -> dict:
         "gender": gender_memory.parse(await db.get_memory(user_id)) or "unknown",
         "response_length": (await db.get_setting(user_id, config.RESPONSE_LENGTH_SETTING_KEY)) or "auto",
         "max_output_tokens": _max_tokens_value(await db.get_setting(user_id, config.MAX_OUTPUT_TOKENS_SETTING_KEY)),
+        "history_turns": _history_turns_value(await db.get_setting(user_id, config.HISTORY_TURNS_SETTING_KEY)),
     }
 
 
@@ -724,6 +740,12 @@ class ConfigView(discord.ui.View):
             ),
             inline=False,
         )
+        history_value = _history_turns_value(self.settings.get("history_turns", config.HISTORY_TURNS_DEFAULT))
+        embed.add_field(
+            name="🧠 Lịch sử trò chuyện",
+            value=f"**{history_value} turn**" + chr(10) + _history_turns_help(history_value),
+            inline=False,
+        )
         embed.set_footer(text="Bảng riêng của bạn · chỉ áp dụng cho bạn")
         return embed
 
@@ -795,6 +817,12 @@ class ConfigView(discord.ui.View):
     @discord.ui.button(label="🔢 Max token output", style=discord.ButtonStyle.primary, row=1)
     async def open_max_tokens(self, interaction: discord.Interaction, button: discord.ui.Button):
         view = MaxTokenConfigView(self.owner_id, self.settings, back_view=self)
+        view.message = interaction.message
+        await interaction.response.edit_message(embed=view.render_embed(), view=view)
+
+    @discord.ui.button(label="🧠 Lịch sử", style=discord.ButtonStyle.primary, row=2)
+    async def open_history(self, interaction: discord.Interaction, button: discord.ui.Button):
+        view = HistoryConfigView(self.owner_id, self.settings, back_view=self)
         view.message = interaction.message
         await interaction.response.edit_message(embed=view.render_embed(), view=view)
 
@@ -1009,6 +1037,86 @@ class MaxTokenConfigView(discord.ui.View):
 
     @discord.ui.button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
     async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.back_view:
+            self.back_view.settings = await _settings_state(self.owner_id)
+            await interaction.response.edit_message(embed=self.back_view.render_embed(), view=self.back_view)
+        else:
+            await interaction.response.defer()
+
+
+class HistoryConfigView(discord.ui.View):
+    def __init__(self, owner_id: int, settings: dict, back_view=None):
+        super().__init__(timeout=300)
+        self.owner_id = int(owner_id)
+        self.settings = dict(settings)
+        self.back_view = back_view
+        self.message = None
+        self._build_items()
+
+    def _current(self) -> int:
+        return _history_turns_value(self.settings.get("history_turns", config.HISTORY_TURNS_DEFAULT))
+
+    def _build_items(self):
+        self.clear_items()
+        current = self._current()
+        options = [
+            discord.SelectOption(
+                label=f"{turns} turn",
+                value=str(turns),
+                description=_history_turns_help(turns)[:100],
+                default=turns == current,
+            )
+            for turns in config.HISTORY_TURNS_CHOICES
+        ]
+        select = discord.ui.Select(
+            placeholder="Chọn số turn lịch sử...",
+            options=options,
+            min_values=1,
+            max_values=1,
+        )
+        select.callback = self._on_select
+        self.add_item(select)
+        back = discord.ui.Button(label="↩️ Quay lại", style=discord.ButtonStyle.secondary, row=1)
+        back.callback = self._back
+        self.add_item(back)
+
+    def render_embed(self) -> discord.Embed:
+        current = self._current()
+        embed = discord.Embed(
+            title="🧠 Số turn lịch sử",
+            description=(
+                "Số lượt hội thoại gần nhất bot đọc lại trong kênh. "
+                "Tin liên tiếp cùng người gửi được tính là 1 turn."
+            ),
+            colour=discord.Colour.blurple(),
+        )
+        embed.add_field(
+            name="Đang dùng",
+            value=f"**{current} turn**" + chr(10) + _history_turns_help(current),
+            inline=False,
+        )
+        embed.add_field(
+            name="Nên chọn",
+            value="**20 turn** là mặc định, cân bằng giữa context và tốc độ. Tăng nếu muốn bot nhớ lâu hơn; giảm nếu thấy chậm/lặp.",
+            inline=False,
+        )
+        embed.set_footer(text="Chỉ áp dụng cho bạn · áp dụng từ lượt sau")
+        return embed
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Bảng này không phải của bạn.", ephemeral=True)
+            return False
+        return True
+
+    async def _on_select(self, interaction: discord.Interaction):
+        value = config.history_turns_value(interaction.data["values"][0])
+        await db.set_setting(self.owner_id, config.HISTORY_TURNS_SETTING_KEY, str(value))
+        self.settings["history_turns"] = value
+        self._build_items()
+        await interaction.response.edit_message(embed=self.render_embed(), view=self)
+
+    async def _back(self, interaction: discord.Interaction):
         if self.back_view:
             self.back_view.settings = await _settings_state(self.owner_id)
             await interaction.response.edit_message(embed=self.back_view.render_embed(), view=self.back_view)

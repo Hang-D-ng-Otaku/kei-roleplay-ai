@@ -280,9 +280,13 @@ async def build_messages_from_channel(
     message_id=None, enable_nsfw=False, affection_context=None, reply_context=None,
     allow_images: bool = True, allow_audio: bool = False, allow_video: bool = False,
 ):
+    history_turns = config.history_turns_value(
+        await db.get_setting(current_author.id, config.HISTORY_TURNS_SETTING_KEY)
+    )
+    scan_limit = min(300, max(config.HISTORY_SCAN_LIMIT, history_turns * 5))
     raw_messages = []
     pending_clear_confirm = False
-    async for m in channel.history(limit=config.HISTORY_SCAN_LIMIT):
+    async for m in channel.history(limit=scan_limit):
         if pending_clear_confirm:
             pending_clear_confirm = False
             if _is_clear_command(m.clean_content):
@@ -318,7 +322,7 @@ async def build_messages_from_channel(
     last_author_id = None
     for m in reversed(filtered):
         if m.author.id != last_author_id:
-            if turn_count >= config.HISTORY_LIMIT:
+            if turn_count >= history_turns:
                 break
             turn_count += 1
             last_author_id = m.author.id

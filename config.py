@@ -104,10 +104,10 @@ JINA_API_KEY = ""
 
 DB_PATH = _database_path("database/kei_bot.db")
 
-# Số lượt hội thoại giữ lại; tin liên tiếp cùng người gửi được tính là 1 lượt.
-HISTORY_LIMIT = 30
+# Fallback mặc định; mỗi user có thể override bằng HISTORY_TURNS_SETTING_KEY.
+HISTORY_LIMIT = 20
 # Số tin thô tối đa quét gần nhất để lấy đủ số lượt trên.
-HISTORY_SCAN_LIMIT = 120
+HISTORY_SCAN_LIMIT = 100
 GLOBAL_HISTORY_KEEP = 60
 GLOBAL_HISTORY_LIMIT = 30
 
@@ -420,6 +420,17 @@ MOOD_LABEL_DESC = {
 ACTION_STYLE_SETTING_KEY = "action_style"
 RESPONSE_LENGTH_SETTING_KEY = "response_length"
 MAX_OUTPUT_TOKENS_SETTING_KEY = "max_output_tokens"
+HISTORY_TURNS_SETTING_KEY = "history_turns"
+HISTORY_TURNS_DEFAULT = 20
+HISTORY_TURNS_CHOICES = (10, 15, 20, 25, 30, 40)
+
+def history_turns_value(raw) -> int:
+    try:
+        value = int(raw) if raw not in (None, "") else HISTORY_TURNS_DEFAULT
+    except (TypeError, ValueError):
+        value = HISTORY_TURNS_DEFAULT
+    return min(HISTORY_TURNS_CHOICES, key=lambda item: abs(item - value))
+
 MAX_OUTPUT_TOKENS_MIN = 4096
 RESPONSE_LENGTH_PRESETS = {
     "auto": "",
